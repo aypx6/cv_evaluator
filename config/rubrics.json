@@ -1,0 +1,20 @@
+{
+  "version": "1.0.0",
+  "status": "initial operational rubric; requires expert review and validation",
+  "scale": {
+    "1": "No or very limited explicit evidence detected after successful extraction; not proof of lack of ability.",
+    "2": "Limited evidence: claims are broad, with little detail about actions, scope, or outputs.",
+    "3": "Moderate evidence: at least one relevant example with some concrete action or context.",
+    "4": "Strong evidence: specific, relevant examples with clear contribution, methods, responsibility, or validation.",
+    "5": "Very strong evidence: multiple specific examples or one unusually well-supported example with scope, ownership, validation, and outcomes where applicable."
+  },
+  "parameters": [
+    {"id":"P1","name":"Practical Experience and Applied Work","freshers":"Score academic, personal, open-source, volunteer, internship and other projects for problem, implementation, candidate contribution, testing and outcomes. Do not require formal employment.","experienced":"Score relevant responsibilities, scope, progression, complexity and applied work. Dates alone are not proof of quality."},
+    {"id":"P2","name":"Skills and Competencies","freshers":"Separate listed skills from evidence of applying them in coursework or projects. Degree title alone is not skill proof.","experienced":"Separate listed skills from evidence of applying them in responsibilities, projects and outcomes. Do not infer mastery from keyword frequency."},
+    {"id":"P3","name":"Education, Credentials and Continuous Learning","freshers":"Assess qualification evidence, relevant discipline, academic information when stated, certifications and learning. Institution prestige must not add points.","experienced":"Assess relevant qualifications, licenses, certifications and recent learning; do not over-weight degree prestige or penalize unknown institutions."},
+    {"id":"P4","name":"Achievements and Demonstrated Impact","freshers":"Look for explicit deliverables, validated results, awards or outcomes. Numbers and action verbs alone are insufficient.","experienced":"Look for specific outcomes, scope, attributable contribution and context. Metrics are evidence claims, not independently verified facts."},
+    {"id":"P5","name":"Leadership, Collaboration and Initiative","freshers":"Look for explicit teamwork, coordination, ownership, mentoring, volunteering or initiative, including project contexts.","experienced":"Look for scope of leadership, stakeholder coordination, mentoring, ownership and collaborative outcomes. Do not infer personality."},
+    {"id":"P6","name":"CV Quality and Parseability","freshers":"Assess successful extraction and clear organization only; do not score visual polish as competence.","experienced":"Assess successful extraction and clear organization only; do not score visual polish as competence."}
+  ],
+  "rating_anchor_note": "The 1-5 descriptions are global anchors. Parameter-specific notes guide evidence review; automatic ratings remain heuristic until validated against independent human ratings."
+}

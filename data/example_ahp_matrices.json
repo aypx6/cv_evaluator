@@ -1,0 +1,6 @@
+{
+  "method": "Provisional constructed pairwise judgments; not collected from experts. Matrix eigenvectors are calculated at runtime.",
+  "random_index_reference": "Saaty RI table; n=6 uses RI=1.24",
+  "fresher": [[1,1,2,3,3,3],[1,1,2,3,3,3],[0.5,0.5,1,2,2,2],[0.3333333333,0.3333333333,0.5,1,1,1],[0.3333333333,0.3333333333,0.5,1,1,1],[0.3333333333,0.3333333333,0.5,1,1,1]],
+  "experienced": [[1,2,5,2,3,3],[0.5,1,4,1,2,2],[0.2,0.25,1,0.2,0.3333333333,0.3333333333],[0.5,1,5,1,3,3],[0.3333333333,0.5,3,0.3333333333,1,1],[0.3333333333,0.5,3,0.3333333333,1,1]]
+}

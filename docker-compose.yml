@@ -1,0 +1,13 @@
+services:
+  cv-evaluator:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      CV_EVALUATOR_AUTH_ENABLED: "${CV_EVALUATOR_AUTH_ENABLED:-true}"
+      CV_EVALUATOR_AUTH_SECRET: "${CV_EVALUATOR_AUTH_SECRET:-change-this-secret-in-production}"
+      CV_EVALUATOR_SESSION_TTL_HOURS: "${CV_EVALUATOR_SESSION_TTL_HOURS:-12}"
+      CV_EVALUATOR_DB_PATH: "/app/data/cv_evaluator.db"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

@@ -1,0 +1,23 @@
+{
+  "taxonomy_version": "0.2.0-starter",
+  "purpose": "Extensible education metadata registry; no university tier or ranking is supplied by default.",
+  "source": null,
+  "last_verified": null,
+  "institutions": [],
+  "institution_record_schema": {
+    "name": "string",
+    "aliases": ["string"],
+    "country": "string",
+    "location": "string",
+    "institution_type": "string",
+    "degree_families": ["string"],
+    "source_name": "string",
+    "source_url": "string",
+    "last_verified": "YYYY-MM-DD",
+    "ranking_methodology": "string or null",
+    "ranking_year": "integer or null",
+    "confidence": "high|medium|low|unknown",
+    "coverage_notes": "string"
+  },
+  "note": "Populate only from documented sources. Do not infer a universal tier across countries or ranking systems."
+}

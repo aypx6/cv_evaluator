@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "status": "starter vocabulary profiles; not exhaustive and not validated across domains",
+  "profiles": {
+    "general": {"label":"General / Unknown", "terms": []},
+    "technology": {"label":"Technology and Software", "terms":["python","java","javascript","sql","api","database","testing","deployment","cloud","git","model","algorithm","security","software","debugging","version control","automation"]},
+    "finance": {"label":"Finance and Accounting", "terms":["reconciliation","audit","forecasting","budget","financial reporting","variance analysis","accounts payable","accounts receivable","compliance","risk","ledger","tax","cash flow","internal controls","financial model"]},
+    "education": {"label":"Education and Training", "terms":["lesson planning","curriculum","assessment","learning outcomes","classroom","instruction","student progress","pedagogy","training delivery","learning materials","education intervention","student engagement"]},
+    "healthcare": {"label":"Healthcare", "terms":["patient care","clinical documentation","care plan","infection control","patient safety","clinical audit","care coordination","medical records","health education","quality improvement"]},
+    "operations": {"label":"Operations and Supply Chain", "terms":["process improvement","inventory","logistics","supply chain","workflow","capacity planning","quality control","scheduling","procurement","service level","root cause analysis","continuous improvement"]},
+    "business": {"label":"Business and Management", "terms":["stakeholder management","business analysis","requirements gathering","process mapping","client relationship","market research","strategy","project management","vendor management","business case","change management"]}
+  }
+}
