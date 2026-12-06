@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=21">
+  <link rel="stylesheet" href="/static/style.css?v=22">
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -24,8 +24,21 @@
           <span class="meta-pill" id="header-pipeline-pill">0 Saved Reviews</span>
         </div>
       </div>
-      <h1>CV Evaluation Studio</h1>
-      <p class="sub">Transparent, rule-based CV evidence extraction, customizable AHP weighting, blind screening, and team calibration—built for human-in-the-loop HR review.</p>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1>CV Evaluation Studio</h1>
+          <p class="sub">Transparent, rule-based CV evidence extraction, customizable AHP weighting, blind screening, and team calibration—built for human-in-the-loop HR review.</p>
+          <div class="hero-highlights" aria-label="Platform capabilities">
+            <span class="hero-chip">Evidence Ledger</span>
+            <span class="hero-chip">Saaty AHP Weights</span>
+            <span class="hero-chip">Blind Screening</span>
+            <span class="hero-chip">Panel Calibration</span>
+          </div>
+        </div>
+        <figure class="hero-visual">
+          <img src="/static/images/hero-engine.jpg" alt="Glassmorphic CV card, 6-axis AHP prism, and circular score gauge illustration" loading="eager">
+        </figure>
+      </div>
 
       <nav class="workspace-nav" aria-label="Workspace views">
         <button type="button" class="nav-tab is-active" data-tab="single">Single CV</button>
@@ -129,9 +142,19 @@
         </div>
 
         <label for="file">Candidate CV File (PDF, DOCX, TXT, or TEXT)</label>
-        <div class="dropzone" id="single-dropzone">
-          <input id="file" name="file" type="file" accept=".pdf,.docx,.txt,.text" required>
-          <p class="dropzone-hint">Drop a resume here or click to browse · Max 15 MB</p>
+        <div class="dropzone dropzone-featured" id="single-dropzone">
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <path d="M12 18v-6"/>
+              <polyline points="9 15 12 12 15 15"/>
+            </svg>
+          </div>
+          <div class="dropzone-body">
+            <input id="file" name="file" type="file" accept=".pdf,.docx,.txt,.text" required>
+            <p class="dropzone-hint" id="single-file-hint">Drop a resume here or click to browse · PDF, DOCX, TXT, or TEXT · Max 15 MB</p>
+          </div>
         </div>
         <div class="row-actions">
           <button type="submit">Evaluate CV</button>
@@ -237,13 +260,16 @@
     </section>
 
     <section class="panel" id="batch-panel" data-tab-group="batch">
-      <div class="panel-head">
-        <div>
+      <div class="feature-spotlight">
+        <div class="feature-spotlight-copy">
           <span class="section-kicker">Bulk Screening</span>
           <h2>Evaluate Multiple CVs, ZIP, or a Folder</h2>
+          <p class="muted">Select multiple CVs, upload a <code>.zip</code> archive, or choose an entire folder. Large selections are automatically chunked, duplicates are flagged via content fingerprints, and non-CV files are skipped safely.</p>
         </div>
+        <figure class="feature-spotlight-media">
+          <img src="/static/images/cv-intake.jpg" alt="Layered resume documents floating above a glowing batch upload tray" loading="lazy">
+        </figure>
       </div>
-      <p class="muted">Select multiple CVs, upload a <code>.zip</code> archive, or choose an entire folder. Large selections are automatically chunked, duplicates are flagged, and non-CV files are skipped safely.</p>
       <form id="batch-form" enctype="multipart/form-data">
         <div class="batch-input-grid">
           <div class="dropzone">
@@ -275,13 +301,16 @@
     </section>
 
     <section class="panel" id="pipeline-panel" data-tab-group="pipeline">
-      <div class="panel-head">
-        <div>
+      <div class="feature-spotlight">
+        <div class="feature-spotlight-copy">
           <span class="section-kicker">HR Workspace</span>
           <h2>Saved Candidates Pipeline</h2>
+          <p class="muted">Browse evaluated CVs stored in the workspace, manage shortlist stages, toggle blind screening to hide candidate identities, or open any record for multi-reviewer calibration.</p>
         </div>
+        <figure class="feature-spotlight-media">
+          <img src="/static/images/blind-calibration.jpg" alt="Privacy shield and multi-reviewer calibration sliders illustration" loading="lazy">
+        </figure>
       </div>
-      <p class="muted">Browse evaluated CVs stored in the workspace, update shortlist stages, toggle blind screening, or open any record for detailed review.</p>
       <div class="research-input-grid">
         <div>
           <label for="pipeline-role-filter">Filter by role</label>
@@ -351,6 +380,6 @@
 
     <footer>CV Evaluation Studio · Transparent AHP decision-support workspace — never use for automated hiring/rejection without human review.</footer>
   </main>
-  <script src="/static/app.js?v=21" defer></script>
+  <script src="/static/app.js?v=22" defer></script>
 </body>
 </html>

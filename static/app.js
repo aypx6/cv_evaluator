@@ -92,6 +92,15 @@ fetch("/api/config/rubrics")
   })
   .catch(() => {});
 
+document.getElementById("file")?.addEventListener("change", (e) => {
+  const hint = document.getElementById("single-file-hint");
+  const file = e.target.files && e.target.files[0];
+  if (!hint) return;
+  hint.textContent = file
+    ? `Ready to evaluate: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`
+    : "Drop a resume here or click to browse · PDF, DOCX, TXT, or TEXT · Max 15 MB";
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const fileInput = document.getElementById("file");

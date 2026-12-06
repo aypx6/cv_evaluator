@@ -609,6 +609,8 @@ def test_unknown_role_id_rejected_and_ui_fixes_present():
     assert 'const customNote' in js_text
     html_text = client.get('/').text
     assert '.text' in html_text
+    for img_path in ('/static/images/hero-engine.jpg', '/static/images/cv-intake.jpg', '/static/images/blind-calibration.jpg'):
+        assert client.get(img_path).status_code == 200
 
 
 
