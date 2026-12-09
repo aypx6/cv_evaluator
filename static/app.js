@@ -16,6 +16,21 @@ let parameterNames = [
   "CV Quality and Parseability"
 ];
 
+function readMinScoresFromForm() {
+  const vals = [1, 2, 3, 4, 5, 6].map(i => {
+    const raw = document.getElementById(`min-p${i}`)?.value || "";
+    return raw ? Number(raw) : null;
+  });
+  return vals.some(v => v !== null) ? vals : null;
+}
+
+function applyMinScoresToForm(minScores) {
+  [1, 2, 3, 4, 5, 6].forEach((i, idx) => {
+    const el = document.getElementById(`min-p${i}`);
+    if (el) el.value = Array.isArray(minScores) && minScores[idx] ? String(minScores[idx]) : "";
+  });
+}
+
 function setStatusState(el, message, state = "") {
   if (!el) return;
   el.textContent = message;
@@ -131,6 +146,13 @@ form.addEventListener("submit", async (event) => {
   if (reqText) data.append("required_terms", reqText);
   if (activeRoleId) data.append("role_id", activeRoleId);
   if (customMatrix) data.append("custom_matrix", JSON.stringify(customMatrix));
+  const verifyLinks = Boolean(document.getElementById("verify-links-toggle")?.checked);
+  const useSemantic = document.getElementById("use-semantic-toggle")?.checked !== false;
+  data.append("verify_links", String(verifyLinks));
+  data.append("use_semantic", String(useSemantic));
+  const minScores = readMinScoresFromForm();
+  if (minScores) data.append("min_scores", JSON.stringify(minScores));
+  data.append("require_all_must_have", String(Boolean(document.getElementById("require-all-must-have-toggle")?.checked)));
   submitButton.disabled = true;
   submitButton.classList.add("is-loading");
   submitButton.textContent = "Uploading & evaluating…";
@@ -508,6 +530,11 @@ batchForm.addEventListener("submit", async event => {
       if (reqText) data.append("required_terms", reqText);
       if (activeRoleId) data.append("role_id", activeRoleId);
       if (customMatrix) data.append("custom_matrix", JSON.stringify(customMatrix));
+      data.append("verify_links", String(Boolean(document.getElementById("verify-links-toggle")?.checked)));
+      data.append("use_semantic", String(document.getElementById("use-semantic-toggle")?.checked !== false));
+      const minScores = readMinScoresFromForm();
+      if (minScores) data.append("min_scores", JSON.stringify(minScores));
+      data.append("require_all_must_have", String(Boolean(document.getElementById("require-all-must-have-toggle")?.checked)));
 
       const response = await fetch("/api/evaluate/batch", { method: "POST", body: data });
       const payload = await parseApiResponse(response);
@@ -658,6 +685,16 @@ function renderParameterResults(payload) {
     requestAnimationFrame(() => updateBar(adjustedScores[i]));
     bar.append(fill);
 
+    const adjustDetails = document.createElement("details");
+    adjustDetails.className = "options-drawer param-drawer";
+    const adjustSummary = document.createElement("summary");
+    const excerptCount = Array.isArray(item.evidence_excerpts) ? item.evidence_excerpts.length : 0;
+    adjustSummary.textContent = excerptCount
+      ? `Adjust rating & inspect ${excerptCount} excerpt(s)`
+      : "Adjust rating & review notes";
+    const adjustBody = document.createElement("div");
+    adjustBody.className = "options-drawer-body";
+
     const explanation = document.createElement("p");
     explanation.className = "muted";
     explanation.textContent = item.rule_description || "Heuristic evidence score; review manually.";
@@ -666,7 +703,7 @@ function renderParameterResults(payload) {
     adjustRow.className = "reviewer-adjust-row";
     const adjLabel = document.createElement("label");
     adjLabel.setAttribute("for", `reviewer-rating-${i}`);
-    adjLabel.textContent = "Reviewer rating override";
+    adjLabel.textContent = "Override rating";
     const adjSelect = document.createElement("select");
     adjSelect.id = `reviewer-rating-${i}`;
     [
@@ -692,21 +729,22 @@ function renderParameterResults(payload) {
     });
     adjustRow.append(adjLabel, adjSelect);
 
-    div.append(top, bar, explanation, adjustRow);
-    if (Array.isArray(item.evidence_excerpts) && item.evidence_excerpts.length) {
-      const details = document.createElement("details");
-      const summary = document.createElement("summary"); summary.textContent = "Evidence excerpts";
+    adjustBody.append(explanation, adjustRow);
+    if (excerptCount) {
       const list = document.createElement("ul"); list.className = "evidence-list";
       item.evidence_excerpts.forEach(excerpt => { const li = document.createElement("li"); li.textContent = excerpt; list.append(li); });
-      details.append(summary, list); div.append(details);
+      adjustBody.append(list);
     } else {
       const absent = document.createElement("p"); absent.className = "muted";
       absent.textContent = "No matching excerpt detected after text extraction; this is not proof that the capability is absent.";
-      div.append(absent);
+      adjustBody.append(absent);
     }
-    const uncertainty = document.createElement("p"); uncertainty.className = "muted";
-    uncertainty.textContent = `Confidence: ${item.confidence || "low"}. Manual review required. ${item.uncertainty || "Heuristic extraction is uncertain."}`;
-    div.append(uncertainty);
+    const uncertainty = document.createElement("p"); uncertainty.className = "muted helper-note";
+    uncertainty.textContent = `Confidence: ${item.confidence || "low"}. ${item.uncertainty || "Heuristic extraction is uncertain."}`;
+    adjustBody.append(uncertainty);
+    adjustDetails.append(adjustSummary, adjustBody);
+
+    div.append(top, bar, adjustDetails);
     container.append(div);
   });
   updateReviewerScoreBanner();
@@ -743,6 +781,12 @@ function populateJdOverlapCard(overlap, container, requiredCheck = null) {
       s.textContent = `✕ ${term}`;
       pillsWrap.append(s);
     });
+    (requiredCheck.taxonomy_related_matches || []).forEach(rel => {
+      const s = document.createElement("span");
+      s.className = "signal-pill";
+      s.textContent = `≈ ${rel.term} (${rel.via})`;
+      pillsWrap.append(s);
+    });
     container.append(pillsWrap);
   }
   if (overlap) {
@@ -760,6 +804,12 @@ function populateJdOverlapCard(overlap, container, requiredCheck = null) {
         matchedWrap.append(pill);
       });
       container.append(matchedWrap);
+    }
+    if (Array.isArray(overlap.taxonomy_related_matches) && overlap.taxonomy_related_matches.length) {
+      const taxP = document.createElement("p");
+      taxP.className = "muted helper-note";
+      taxP.textContent = `Taxonomy-related capabilities: ${overlap.taxonomy_related_matches.join(" · ")}`;
+      container.append(taxP);
     }
     const note = document.createElement("p");
     note.className = "muted";
@@ -873,16 +923,18 @@ function renderBatch(payload) {
   });
   const table = document.createElement("table"); table.className = "comparison-table";
   const thead = document.createElement("thead"), hr = document.createElement("tr");
-  ["Rank", "Candidate", "CV filename", "AHP score / 100", "P1", "P2", "P3", "P4", "P5", "P6", "Status"].forEach(t=>{const th=document.createElement("th");th.textContent=t;hr.append(th);}); thead.append(hr); table.append(thead);
+  ["Rank", "Candidate", "CV filename", "AHP / 100", "TOPSIS", "Gates", "P1", "P2", "P3", "P4", "P5", "P6", "Status"].forEach(t=>{const th=document.createElement("th");th.textContent=t;hr.append(th);}); thead.append(hr); table.append(thead);
   const tbody=document.createElement("tbody");
   orderedResults.forEach(item => {
     const tr=document.createElement("tr");
     const rankLabel = item.status === "success" ? (rankMap.get(item.filename) ?? "—") : "—";
     const candLabel = item.candidate_name || "—";
+    const topsisLabel = item.status === "success" && item.topsis_score !== undefined ? Number(item.topsis_score).toFixed(1) : "—";
+    const gateLabel = item.status === "success" ? (item.hurdle_passed === false ? "Review Gaps" : "Pass") : "—";
     const statusText = item.status === "success"
       ? (item.duplicate_warning ? `Duplicate of ${item.duplicate_of}` : "Evaluated")
       : (item.error || "Failed");
-    const vals=[rankLabel,candLabel,item.filename,item.status==="success"?Number(item.score).toFixed(2):"—",...(item.ratings||["—","—","—","—","—","—"]),statusText];
+    const vals=[rankLabel,candLabel,item.filename,item.status==="success"?Number(item.score).toFixed(2):"—",topsisLabel,gateLabel,...(item.ratings||["—","—","—","—","—","—"]),statusText];
     vals.forEach(v=>{const td=document.createElement("td");td.textContent=String(v);tr.append(td);});
     tbody.append(tr);
   });
@@ -933,7 +985,14 @@ document.getElementById("download-batch-csv").addEventListener("click",()=>{if(!
 
 function renderEvidenceLedger(rows){
   let root=document.getElementById("evidence-ledger");
-  if(!root){root=document.createElement("section");root.id="evidence-ledger";root.className="evidence-card";const h=document.createElement("h3");h.textContent="Evidence ledger and overlap review";root.append(h);document.getElementById("results").insertBefore(root,document.getElementById("warnings"));}
+  const warningsEl = document.getElementById("warnings");
+  if(!root && warningsEl && warningsEl.parentElement){
+    root=document.createElement("section");
+    root.id="evidence-ledger";
+    root.className="evidence-card";
+    warningsEl.parentElement.insertBefore(root, warningsEl);
+  }
+  if(!root) return;
   root.replaceChildren();const h=document.createElement("h3");h.textContent=`Evidence ledger (${rows.length} claims surfaced)`;root.append(h);
   const note=document.createElement("p");note.className="muted";note.textContent="Claim mappings are heuristic. Claims mapped to multiple parameters are flagged for reviewer attention; this does not automatically mean the claim is invalid.";root.append(note);
   if(!rows.length){const p=document.createElement("p");p.textContent="No claims surfaced by the current evidence rules.";root.append(p);return;}
@@ -978,6 +1037,261 @@ document.querySelectorAll(".dropzone").forEach(zone => {
 
 setActiveTab("single");
 
+function renderProjectVerification(verification) {
+  const section = document.getElementById("verification-section");
+  const root = document.getElementById("verification-result");
+  const verifyBtn = document.getElementById("verify-links-btn");
+  if (!section || !root) return;
+  root.replaceChildren();
+  if (!verification) {
+    section.classList.add("hidden");
+    if (verifyBtn) verifyBtn.classList.remove("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  if (verification.links_found_count === 0) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = verification.note || "No GitHub or project URLs were detected in this CV.";
+    root.append(p);
+    return;
+  }
+
+  const head = document.createElement("p");
+  const strong = document.createElement("strong");
+  strong.textContent = `Verification indicator: ${verification.verification_score ?? 0}/100`;
+  head.append(
+    strong,
+    ` · ${verification.verified_repo_count || 0} repo(s) verified (${verification.original_repo_count || 0} original) · ${verification.reachable_live_count || 0} live link(s) reachable`
+  );
+  root.append(head);
+
+  if ((verification.corroborated_skills || []).length || (verification.uncorroborated_claimed_skills || []).length) {
+    const pills = document.createElement("div");
+    (verification.corroborated_skills || []).forEach(sk => {
+      const b = document.createElement("span");
+      b.className = "status-badge is-detected";
+      b.style.margin = "3px";
+      b.textContent = `✓ ${sk} (repo verified)`;
+      pills.append(b);
+    });
+    (verification.uncorroborated_claimed_skills || []).slice(0, 8).forEach(sk => {
+      const b = document.createElement("span");
+      b.className = "signal-pill";
+      b.textContent = `${sk} (not in public repo)`;
+      pills.append(b);
+    });
+    root.append(pills);
+  }
+
+  (verification.github_repos || []).forEach(repo => {
+    const card = document.createElement("div");
+    card.className = "repo-card";
+    const row = document.createElement("div");
+    row.className = "repo-card-head";
+    const title = document.createElement("strong");
+    title.textContent = repo.full_name || repo.url;
+    const badge = document.createElement("span");
+    badge.className = `status-badge ${repo.verified ? "is-detected" : "not-detected"}`;
+    badge.textContent = repo.verified ? (repo.is_fork ? "Verified (Fork)" : "Verified (Original)") : (repo.status || "Unverified");
+    row.append(title, badge);
+    card.append(row);
+    if (repo.verified) {
+      const sig = repo.signals || {};
+      const flags = [
+        repo.languages?.length ? `Languages: ${repo.languages.slice(0, 4).join(", ")}` : null,
+        `★ ${repo.stars ?? 0}`,
+        sig.has_readme ? "README ✓" : null,
+        sig.has_tests ? "Tests ✓" : null,
+        sig.has_ci ? "CI ✓" : null,
+        repo.recent_commits_sampled ? `${repo.recent_commits_sampled}+ commits` : null,
+        repo.author_match_hint === "matched_name_or_handle" ? "Author matched" : null,
+      ].filter(Boolean);
+      const metaP = document.createElement("p");
+      metaP.className = "muted";
+      metaP.textContent = flags.join(" · ");
+      card.append(metaP);
+    } else if (repo.error) {
+      const errP = document.createElement("p");
+      errP.className = "muted";
+      errP.textContent = repo.error;
+      card.append(errP);
+    }
+    root.append(card);
+  });
+
+  (verification.live_urls || []).forEach(u => {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = `Live link ${u.url}: ${u.reachable ? `Reachable (HTTP ${u.http_status})` : (u.reason || u.status)}`;
+    root.append(p);
+  });
+
+  const note = document.createElement("p");
+  note.className = "muted helper-note";
+  note.textContent = verification.note || "";
+  root.append(note);
+}
+
+function renderSemanticAnalysis(semantic) {
+  const card = document.getElementById("semantic-score-card");
+  const scoreEl = document.getElementById("semantic-overall");
+  const section = document.getElementById("semantic-section");
+  const root = document.getElementById("semantic-result");
+  if (!section || !root) return;
+  root.replaceChildren();
+  if (!semantic) {
+    card?.classList.add("hidden");
+    section.classList.add("hidden");
+    return;
+  }
+  if (card && scoreEl && semantic.advisory_semantic_score !== null && semantic.advisory_semantic_score !== undefined) {
+    scoreEl.textContent = Number(semantic.advisory_semantic_score).toFixed(1);
+    card.classList.remove("hidden");
+  }
+  section.classList.remove("hidden");
+
+  const topLine = document.createElement("p");
+  const jdPart = semantic.jd_semantic_match
+    ? ` · Semantic JD similarity: ${Number(semantic.jd_semantic_match.semantic_similarity_percent).toFixed(1)}%`
+    : "";
+  topLine.innerHTML = "";
+  const strong = document.createElement("strong");
+  strong.textContent = `Advisory neural alignment: ${Number(semantic.advisory_semantic_score ?? 0).toFixed(1)}/100`;
+  topLine.append(strong, `${jdPart} (${semantic.engine || "subword-neural"})`);
+  root.append(topLine);
+
+  (semantic.criterion_alignment || []).forEach(item => {
+    const row = document.createElement("div");
+    row.className = "semantic-row";
+    const left = document.createElement("span");
+    left.textContent = `${item.parameter}. ${item.name}`;
+    const right = document.createElement("span");
+    right.className = "rating-pill";
+    right.textContent = `${Number(item.alignment_percent).toFixed(0)}% match`;
+    row.append(left, right);
+    root.append(row);
+  });
+
+  const note = document.createElement("p");
+  note.className = "muted helper-note";
+  note.textContent = semantic.note || "";
+  root.append(note);
+}
+
+function renderStructuredInsights(evidence) {
+  const section = document.getElementById("insights-section");
+  const root = document.getElementById("insights-result");
+  if (!section || !root) return;
+  root.replaceChildren();
+  const car = evidence?.car_bullet_quality;
+  const tl = evidence?.timeline_summary;
+  const stax = evidence?.skill_taxonomy;
+  if (!car && !tl && !stax) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+
+  if (car) {
+    const card = document.createElement("section");
+    card.className = "evidence-card";
+    const h = document.createElement("h4");
+    h.textContent = "CAR / STAR Bullet Quality";
+    const p = document.createElement("p");
+    p.textContent = `${car.full_car_count} Full CAR · ${car.action_result_count} Action+Result · ${car.duty_only_count} Duty-only (${Math.round((car.car_quality_ratio || 0) * 100)}% impact-oriented)`;
+    card.append(h, p);
+    if ((car.strong_examples || []).length) {
+      const ul = document.createElement("ul");
+      ul.className = "evidence-list";
+      car.strong_examples.slice(0, 2).forEach(ex => {
+        const li = document.createElement("li");
+        li.textContent = ex;
+        ul.append(li);
+      });
+      card.append(ul);
+    }
+    root.append(card);
+  }
+
+  if (tl) {
+    const card = document.createElement("section");
+    card.className = "evidence-card";
+    const h = document.createElement("h4");
+    h.textContent = "Timeline & Skill Recency";
+    const p = document.createElement("p");
+    p.textContent = tl.dated_blocks_count
+      ? `${tl.dated_blocks_count} dated block(s) · ${tl.net_dated_years} net yrs (${tl.net_dated_months} mos merged) · Most recent: ${tl.most_recent_year || "—"}`
+      : "No dated experience blocks detected.";
+    card.append(h, p);
+    const pills = document.createElement("div");
+    (tl.recent_skills || []).slice(0, 8).forEach(sk => {
+      const s = document.createElement("span");
+      s.className = "status-badge is-detected";
+      s.style.margin = "3px";
+      s.textContent = `${sk} (recent)`;
+      pills.append(s);
+    });
+    (tl.older_skills || []).slice(0, 5).forEach(sk => {
+      const s = document.createElement("span");
+      s.className = "signal-pill";
+      s.textContent = `${sk} (>5y)`;
+      pills.append(s);
+    });
+    card.append(pills);
+    root.append(card);
+  }
+
+  if (stax && (stax.parent_categories || []).length) {
+    const card = document.createElement("section");
+    card.className = "evidence-card";
+    const h = document.createElement("h4");
+    h.textContent = "Inferred Capability Hierarchy";
+    card.append(h);
+    const ul = document.createElement("ul");
+    ul.className = "evidence-list";
+    stax.parent_categories.slice(0, 6).forEach(node => {
+      const li = document.createElement("li");
+      li.textContent = `${node.capability}: ${node.provenance}`;
+      ul.append(li);
+    });
+    card.append(ul);
+    root.append(card);
+  }
+}
+
+function renderHurdleStatus(hurdleCheck) {
+  const card = document.getElementById("hurdle-status-card");
+  const out = document.getElementById("hurdle-overall");
+  const alertBox = document.getElementById("hurdle-alert-box");
+  if (!card || !out || !alertBox) return;
+  alertBox.replaceChildren();
+  if (!hurdleCheck) {
+    card.classList.add("hidden");
+    alertBox.classList.add("hidden");
+    return;
+  }
+  card.classList.remove("hidden");
+  out.textContent = hurdleCheck.passed ? "Pass" : `${(hurdleCheck.failed_gates || []).length} Gap(s)`;
+  if (hurdleCheck.passed) {
+    alertBox.classList.add("hidden");
+    return;
+  }
+  const h = document.createElement("h4");
+  h.textContent = "Minimum Hurdle Gates Flagged for Review";
+  const ul = document.createElement("ul");
+  ul.className = "evidence-list";
+  (hurdleCheck.failed_gates || []).forEach(g => {
+    const li = document.createElement("li");
+    li.textContent = g.type === "criterion_minimum"
+      ? `${g.parameter}: scored ${g.actual ?? "N/A"}/5 (minimum ${g.minimum}/5)`
+      : `Missing required keywords: ${(g.missing_terms || []).join(", ")}`;
+    ul.append(li);
+  });
+  alertBox.append(h, ul);
+  alertBox.classList.remove("hidden");
+}
+
 function renderSingleEvaluation(payload, group, savedMeta = null) {
   latestEvaluation = payload;
   const savedAdjusted = savedMeta && Array.isArray(savedMeta.adjusted_scores) ? savedMeta.adjusted_scores : null;
@@ -988,13 +1302,41 @@ function renderSingleEvaluation(payload, group, savedMeta = null) {
   updateScoreRing(0);
   requestAnimationFrame(() => updateScoreRing(payload.overall_ahp_score));
   document.getElementById("result-group").textContent = group === "fresher" ? "Fresher" : "Experienced";
+
+  const topsisCard = document.getElementById("topsis-score-card");
+  const topsisOut = document.getElementById("topsis-overall");
+  if (topsisCard && topsisOut) {
+    if (payload.topsis_score !== undefined && payload.topsis_score !== null) {
+      topsisOut.textContent = Number(payload.topsis_score).toFixed(1);
+      topsisCard.classList.remove("hidden");
+    } else {
+      topsisCard.classList.add("hidden");
+    }
+  }
+  renderHurdleStatus(payload.hurdle_check);
+
   renderCandidateMeta(payload.candidate_metadata);
   renderParameterResults(payload);
+  renderStructuredInsights(payload.evidence);
+  renderProjectVerification(payload.project_verification);
+  renderSemanticAnalysis(payload.semantic_analysis);
   renderSingleJdOverlap(payload.job_description_overlap, payload.required_criteria_check);
   renderEvidence(payload.evidence || {}, group);
   renderEvidenceLedger(payload.evidence?.evidence_ledger || []);
   renderEducation(payload.education_taxonomy || (payload.evidence || {}).education_taxonomy || {});
   renderPersona(payload.department_persona || {});
+
+  const verifyBtn = document.getElementById("verify-links-btn");
+  if (verifyBtn) {
+    const linksObj = payload.project_links_detected || {};
+    const hasAnyLink = Boolean(
+      (linksObj.github_repos || []).length ||
+      (linksObj.github_profiles || []).length ||
+      (linksObj.live_urls || []).length ||
+      ((payload.candidate_metadata || {}).links || []).length
+    );
+    verifyBtn.classList.toggle("hidden", isBlind || !payload.review_id || !hasAnyLink);
+  }
 
   const warnings = document.getElementById("warnings");
   warnings.replaceChildren();
@@ -1076,6 +1418,7 @@ document.getElementById("saved-role-select")?.addEventListener("change", (e) => 
   document.getElementById("domain-select").value = role.domain || "general";
   document.getElementById("job-description").value = role.job_description || "";
   document.getElementById("required-terms").value = role.required_terms || "";
+  applyMinScoresToForm(role.min_scores);
   if (role.custom_matrix) {
     customMatrix = role.custom_matrix;
     setStatusState(pairwiseStatus, `Loaded custom AHP weights from role "${role.title}".`, "success");
@@ -1103,6 +1446,7 @@ document.getElementById("save-role-btn")?.addEventListener("click", async () => 
     job_description: document.getElementById("job-description").value || "",
     required_terms: document.getElementById("required-terms").value || "",
     custom_matrix: customMatrix,
+    min_scores: readMinScoresFromForm(),
   };
   try {
     const res = await fetch("/api/roles", {
@@ -1546,6 +1890,32 @@ document.getElementById("auth-form")?.addEventListener("submit", async (e) => {
 document.getElementById("auth-logout-btn")?.addEventListener("click", async () => {
   await fetch("/api/auth/logout", { method: "POST" });
   initAuthPanel();
+});
+
+document.getElementById("verify-links-btn")?.addEventListener("click", async () => {
+  if (!latestEvaluation || !latestEvaluation.review_id) return;
+  const btn = document.getElementById("verify-links-btn");
+  const statusOut = document.getElementById("review-save-status");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  btn.textContent = "Verifying links…";
+  try {
+    const blindQuery = isBlindMode() ? "?blind=true" : "";
+    const res = await fetch(`/api/evaluations/${latestEvaluation.review_id}/verify-links${blindQuery}`, { method: "POST" });
+    const updated = await parseApiResponse(res);
+    if (updated && updated.result) {
+      latestEvaluation = updated.result;
+      renderProjectVerification(updated.result.project_verification);
+      loadAuditTrail(latestEvaluation.review_id);
+      setStatusState(statusOut, "Project link verification complete.", "success");
+    }
+  } catch (err) {
+    setStatusState(statusOut, `Link verification failed: ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+    btn.textContent = "Verify Project Links";
+  }
 });
 
 updateHeaderModePill();

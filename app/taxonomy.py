@@ -4,7 +4,9 @@ import re
 from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 TAXONOMY_DATA = json.loads((DATA_DIR / "education_taxonomy.json").read_text(encoding="utf-8"))
+SKILL_TAXONOMY_DATA = json.loads((CONFIG_DIR / "skill_taxonomy.json").read_text(encoding="utf-8"))
 
 # No institution tiers are assigned: the prototype has no verified, comparable source.
 # Extend data/education_taxonomy.json only with documented source, methodology, date, geography and coverage.
@@ -96,3 +98,44 @@ def recommend_departments(text: str):
             results.append({"department": DEPARTMENT_LABELS[family], "signal_count": len(hits), "matched_signals": hits[:8]})
     results.sort(key=lambda x: (-x["signal_count"], x["department"]))
     return {"suggestions": results[:3], "note": "Exploratory CV-keyword suggestions only—not an actual assignment or validated aptitude test. Preferences and human review are needed."}
+
+
+def infer_skill_hierarchy(text: str, detected_skills: list[str] | None = None) -> dict:
+    """Infer parent skill categories and broader capabilities from concrete CV tools/terms."""
+    low = (text or "").lower()
+    detected_low = {s.lower() for s in (detected_skills or [])}
+    parents = []
+    capabilities: dict[str, set[str]] = {}
+    inferred_terms: set[str] = set()
+
+    for node in SKILL_TAXONOMY_DATA.get("nodes", []):
+        matched_children = []
+        for child in node.get("children", []):
+            c_low = child.lower()
+            if c_low in detected_low or re.search(r"(?<!\w)" + re.escape(c_low) + r"(?!\w)", low):
+                matched_children.append(child)
+        if matched_children:
+            parent = node["parent"]
+            capability = node["capability"]
+            parents.append({
+                "id": node["id"],
+                "parent_category": parent,
+                "capability": capability,
+                "matched_children": matched_children,
+                "provenance": f"{parent} (via {', '.join(matched_children[:4])})",
+            })
+            capabilities.setdefault(capability, set()).update(matched_children)
+            inferred_terms.add(parent.lower())
+            inferred_terms.add(capability.lower())
+
+    cap_summary = [
+        {"capability": cap, "supporting_skills": sorted(skills)}
+        for cap, skills in sorted(capabilities.items())
+    ]
+    return {
+        "taxonomy_version": SKILL_TAXONOMY_DATA.get("version", "1.0.0"),
+        "parent_categories": parents,
+        "capabilities": cap_summary,
+        "inferred_labels": sorted(inferred_terms),
+        "note": "Hierarchical capability inference maps specific tools to broader categories with explicit provenance; review context manually.",
+    }

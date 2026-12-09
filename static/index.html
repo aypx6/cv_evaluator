@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=22">
+  <link rel="stylesheet" href="/static/style.css?v=24">
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -16,36 +16,29 @@
       <div class="hero-top-row">
         <div class="brand-badge">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span>AHP Evidence Engine</span>
+          <span>CV Evaluation Studio</span>
         </div>
         <div class="hero-pills">
-          <span class="meta-pill">6 Criteria · 1–5 Rubric</span>
           <span class="meta-pill" id="header-mode-pill">Ad-hoc · Standard View</span>
           <span class="meta-pill" id="header-pipeline-pill">0 Saved Reviews</span>
         </div>
       </div>
+
       <div class="hero-grid">
         <div class="hero-copy">
-          <h1>CV Evaluation Studio</h1>
-          <p class="sub">Transparent, rule-based CV evidence extraction, customizable AHP weighting, blind screening, and team calibration—built for human-in-the-loop HR review.</p>
-          <div class="hero-highlights" aria-label="Platform capabilities">
-            <span class="hero-chip">Evidence Ledger</span>
-            <span class="hero-chip">Saaty AHP Weights</span>
-            <span class="hero-chip">Blind Screening</span>
-            <span class="hero-chip">Panel Calibration</span>
-          </div>
+          <h1>Transparent CV Screening</h1>
+          <p class="sub">Rule-based rubric scoring, customizable AHP weights, live GitHub project verification, and advisory semantic matching for human-in-the-loop HR review.</p>
         </div>
         <figure class="hero-visual">
-          <img src="/static/images/hero-engine.jpg" alt="Glassmorphic CV card, 6-axis AHP prism, and circular score gauge illustration" loading="eager">
+          <img src="/static/images/hero-engine.jpg" alt="CV card, 6-axis AHP prism, and circular score gauge illustration" loading="eager">
         </figure>
       </div>
 
       <nav class="workspace-nav" aria-label="Workspace views">
-        <button type="button" class="nav-tab is-active" data-tab="single">Single CV</button>
-        <button type="button" class="nav-tab" data-tab="batch">Folder &amp; ZIP Batch</button>
+        <button type="button" class="nav-tab is-active" data-tab="single">Evaluate CV</button>
+        <button type="button" class="nav-tab" data-tab="batch">Batch Upload</button>
         <button type="button" class="nav-tab" data-tab="pipeline">Saved Pipeline <span class="nav-count" id="nav-pipeline-count">0</span></button>
-        <button type="button" class="nav-tab" data-tab="weights">AHP Weights &amp; Roles</button>
-        <button type="button" class="nav-tab" data-tab="all">All Panels</button>
+        <button type="button" class="nav-tab" data-tab="weights">Weights &amp; Roles</button>
       </nav>
     </header>
 
@@ -68,80 +61,18 @@
           <button type="submit" id="auth-submit-btn">Sign in</button>
         </div>
       </form>
-      <p id="auth-status" class="muted" aria-live="polite"></p>
-    </section>
-
-    <section class="panel" id="roles-panel" data-tab-group="weights single batch">
-      <div class="panel-head">
-        <div>
-          <span class="section-kicker">Step 1 · Role Context</span>
-          <h2>Role Presets &amp; Screening Context</h2>
-        </div>
-        <span class="muted">Applied to both single &amp; batch runs</span>
-      </div>
-      <div class="batch-input-grid">
-        <div>
-          <label for="saved-role-select">Active Role Preset</label>
-          <select id="saved-role-select">
-            <option value="">— None (ad-hoc evaluation) —</option>
-          </select>
-        </div>
-        <div>
-          <label for="new-role-title">Save Current Settings as Role Preset</label>
-          <input id="new-role-title" type="text" placeholder="e.g., Backend Python Engineer">
-        </div>
-      </div>
-      <div class="row-actions">
-        <button type="button" id="save-role-btn" class="secondary">Save Role Preset</button>
-        <button type="button" id="delete-role-btn" class="secondary">Delete Selected Role</button>
-      </div>
-      <p id="role-status" class="status muted" aria-live="polite"></p>
+      <p id="auth-status" class="status muted" aria-live="polite"></p>
     </section>
 
     <section class="panel" id="single-eval-panel" data-tab-group="single">
       <div class="panel-head">
         <div>
-          <span class="section-kicker">Step 2 · Evaluate Candidate</span>
-          <h2>Evaluate a Single CV</h2>
+          <h2>Evaluate a Candidate CV</h2>
+          <p class="muted helper-note">Upload a PDF, DOCX, or TXT file. Additional role, JD, and GitHub link-check options are tucked below.</p>
         </div>
       </div>
+
       <form id="cv-form" method="post" action="/api/evaluate" enctype="multipart/form-data">
-        <div class="batch-input-grid">
-          <div>
-            <label for="group">Candidate Experience Level</label>
-            <select id="group" name="group" required>
-              <option value="fresher">Fresher — Projects &amp; Applied Work</option>
-              <option value="experienced">Experienced — Career Progression</option>
-            </select>
-          </div>
-          <div>
-            <label for="domain-select">Industry / Domain Vocabulary</label>
-            <select id="domain-select" name="domain">
-              <option value="general">General / Cross-Functional</option>
-              <option value="technology">Technology &amp; Software</option>
-              <option value="finance">Finance &amp; Accounting</option>
-              <option value="education">Education &amp; Training</option>
-              <option value="healthcare">Healthcare &amp; Clinical</option>
-              <option value="operations">Operations &amp; Supply Chain</option>
-              <option value="business">Business &amp; Management</option>
-            </select>
-          </div>
-        </div>
-        <p class="muted helper-note">Domain vocabularies surface relevant context terms for human review; they never add automatic score bonuses.</p>
-
-        <div class="batch-input-grid">
-          <div>
-            <label for="job-description">Target Job Description (Optional)</label>
-            <textarea id="job-description" name="job_description" rows="3" placeholder="Paste JD to calculate a separate keyword-overlap estimate (does not alter the general AHP score)."></textarea>
-          </div>
-          <div>
-            <label for="required-terms">Required / Must-Have Keywords (Comma-Separated, Optional)</label>
-            <input id="required-terms" name="required_terms" type="text" placeholder="e.g., Python, PostgreSQL, project management">
-            <p class="muted helper-note">Checked with synonym/alias matching (e.g., Postgres ↔ PostgreSQL, JS ↔ JavaScript, K8s ↔ Kubernetes).</p>
-          </div>
-        </div>
-
-        <label for="file">Candidate CV File (PDF, DOCX, TXT, or TEXT)</label>
         <div class="dropzone dropzone-featured" id="single-dropzone">
           <div class="dropzone-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -156,6 +87,76 @@
             <p class="dropzone-hint" id="single-file-hint">Drop a resume here or click to browse · PDF, DOCX, TXT, or TEXT · Max 15 MB</p>
           </div>
         </div>
+
+        <div class="batch-input-grid">
+          <div>
+            <label for="group">Candidate Experience Level</label>
+            <select id="group" name="group" required>
+              <option value="fresher">Fresher — Projects &amp; Applied Work</option>
+              <option value="experienced">Experienced — Career Progression</option>
+            </select>
+          </div>
+          <div>
+            <label for="saved-role-select">Role Preset (Optional)</label>
+            <select id="saved-role-select">
+              <option value="">— None (ad-hoc evaluation) —</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="options-drawer">
+          <summary>More options: Job Description, Domain, Link Verification &amp; Neural Semantic</summary>
+          <div class="options-drawer-body">
+            <div class="batch-input-grid">
+              <div>
+                <label for="domain-select">Industry / Domain Vocabulary</label>
+                <select id="domain-select" name="domain">
+                  <option value="general">General / Cross-Functional</option>
+                  <option value="technology">Technology &amp; Software</option>
+                  <option value="finance">Finance &amp; Accounting</option>
+                  <option value="education">Education &amp; Training</option>
+                  <option value="healthcare">Healthcare &amp; Clinical</option>
+                  <option value="operations">Operations &amp; Supply Chain</option>
+                  <option value="business">Business &amp; Management</option>
+                </select>
+              </div>
+              <div>
+                <label for="required-terms">Required Keywords (Comma-Separated)</label>
+                <input id="required-terms" name="required_terms" type="text" placeholder="e.g., Python, PostgreSQL, project management">
+              </div>
+            </div>
+            <div>
+              <label for="job-description">Target Job Description (Optional)</label>
+              <textarea id="job-description" name="job_description" rows="3" placeholder="Paste JD to calculate keyword overlap and advisory semantic fit (does not alter the AHP score)."></textarea>
+            </div>
+            <div>
+              <label>Minimum Criterion Hurdles (Optional P1–P6 Cutoffs)</label>
+              <div class="hurdle-grid" aria-label="Minimum criterion hurdle cutoffs">
+                <div><label for="min-p1">P1 Exp</label><select id="min-p1"><option value="">—</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select></div>
+                <div><label for="min-p2">P2 Skill</label><select id="min-p2"><option value="">—</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select></div>
+                <div><label for="min-p3">P3 Edu</label><select id="min-p3"><option value="">—</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select></div>
+                <div><label for="min-p4">P4 Imp</label><select id="min-p4"><option value="">—</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select></div>
+                <div><label for="min-p5">P5 Lead</label><select id="min-p5"><option value="">—</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select></div>
+                <div><label for="min-p6">P6 Qual</label><select id="min-p6"><option value="">—</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select></div>
+              </div>
+            </div>
+            <div class="toggle-row">
+              <label class="inline-checkbox" for="require-all-must-have-toggle">
+                <input id="require-all-must-have-toggle" type="checkbox">
+                Flag missing required keywords as a hurdle gate
+              </label>
+              <label class="inline-checkbox" for="verify-links-toggle">
+                <input id="verify-links-toggle" type="checkbox">
+                Verify GitHub &amp; project links live (cross-checks repo languages, README, tests &amp; commits)
+              </label>
+              <label class="inline-checkbox" for="use-semantic-toggle">
+                <input id="use-semantic-toggle" type="checkbox" checked>
+                Run advisory neural semantic alignment (subword PyTorch/NumPy model)
+              </label>
+            </div>
+          </div>
+        </details>
+
         <div class="row-actions">
           <button type="submit">Evaluate CV</button>
         </div>
@@ -166,13 +167,17 @@
     <section id="results" class="panel hidden" data-tab-group="single">
       <div class="panel-head">
         <div>
-          <span class="section-kicker">Assessment Report</span>
-          <h2>Candidate Evaluation Report</h2>
+          <h2>Evaluation Report</h2>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="verify-links-btn" class="secondary">Verify Project Links</button>
         </div>
       </div>
+
       <div id="blind-mode-banner" class="blind-banner hidden" role="status">
-        Blind Review Mode Active — Direct candidate identifiers, links, notes, and institutions are redacted.
+        Blind Review Mode Active — Candidate identifiers, project URLs, notes, and institutions are redacted.
       </div>
+
       <div class="score-banner">
         <div class="score-ring-wrap">
           <svg class="score-ring" viewBox="0 0 120 120" aria-hidden="true">
@@ -186,27 +191,65 @@
           </div>
         </div>
         <div class="score-banner-meta">
-          <div id="reviewer-score-box" class="hidden reviewer-metric-card">
-            <span class="label">Reviewer-adjusted score</span>
-            <strong id="reviewer-overall">—</strong><span>/100</span>
-          </div>
           <div class="group-metric-card">
             <span class="label">Experience Rubric</span>
             <strong id="result-group">—</strong>
           </div>
+          <div id="topsis-score-card" class="group-metric-card hidden">
+            <span class="label">TOPSIS Ideal Fit</span>
+            <strong id="topsis-overall">—</strong><span>/100</span>
+          </div>
+          <div id="semantic-score-card" class="group-metric-card hidden">
+            <span class="label">Advisory Semantic</span>
+            <strong id="semantic-overall">—</strong><span>/100</span>
+          </div>
+          <div id="hurdle-status-card" class="group-metric-card hidden">
+            <span class="label">Hurdle Gates</span>
+            <strong id="hurdle-overall">—</strong>
+          </div>
+          <div id="reviewer-score-box" class="hidden reviewer-metric-card">
+            <span class="label">Reviewer Override</span>
+            <strong id="reviewer-overall">—</strong><span>/100</span>
+          </div>
         </div>
       </div>
+
+      <div id="hurdle-alert-box" class="evidence-card hidden"></div>
 
       <div id="candidate-meta" class="evidence-card hidden"></div>
       <div id="reviewer-controls" class="row-actions hidden">
         <span class="muted">Adjusted for human review only; saved overrides do not become automated training labels.</span>
-        <button type="button" id="reset-reviewer-ratings" class="secondary">Reset reviewer adjustments</button>
+        <button type="button" id="reset-reviewer-ratings" class="secondary">Reset Adjustments</button>
       </div>
+
+      <h3>Criterion Breakdown (P1–P6)</h3>
+      <div id="parameter-results"></div>
+
+      <div id="insights-section" class="hidden">
+        <h3>CAR Quality, Timeline Recency &amp; Skill Taxonomy</h3>
+        <div id="insights-result" class="evidence-grid"></div>
+      </div>
+
+      <div id="verification-section" class="hidden">
+        <h3>Project Link Skill Authentication</h3>
+        <div id="verification-result" class="evidence-card"></div>
+      </div>
+
+      <div id="semantic-section" class="hidden">
+        <h3>Advisory Neural Semantic Alignment</h3>
+        <div id="semantic-result" class="evidence-card"></div>
+      </div>
+
+      <div id="jd-overlap-section" class="hidden">
+        <h3>Job Description &amp; Must-Have Fit</h3>
+        <div id="jd-overlap-result" class="evidence-card"></div>
+      </div>
+
       <div id="reviewer-save-box" class="evidence-card hidden">
-        <h4>Save HR review &amp; shortlist decision</h4>
+        <h4>Save Decision &amp; Notes</h4>
         <div class="batch-input-grid">
           <div>
-            <label for="reviewer-pipeline-status">Pipeline status</label>
+            <label for="reviewer-pipeline-status">Pipeline Status</label>
             <select id="reviewer-pipeline-status">
               <option value="new">New</option>
               <option value="shortlisted">Shortlisted</option>
@@ -216,58 +259,60 @@
             </select>
           </div>
           <div>
-            <label for="reviewer-notes">Reviewer notes</label>
-            <textarea id="reviewer-notes" rows="2" placeholder="Record interview rationale, missing evidence, or follow-up questions..."></textarea>
+            <label for="reviewer-notes">Reviewer Notes</label>
+            <textarea id="reviewer-notes" rows="2" placeholder="Record interview rationale or follow-up questions..."></textarea>
           </div>
         </div>
         <div class="row-actions">
-          <button type="button" id="save-review-btn">Save review to workspace</button>
-          <button type="button" id="redact-pii-btn" class="secondary">Redact stored PII</button>
+          <button type="button" id="save-review-btn">Save Review</button>
+          <button type="button" id="redact-pii-btn" class="secondary">Redact Stored PII</button>
         </div>
-        <p id="review-save-status" class="muted" aria-live="polite"></p>
-        <hr class="divider">
-        <h4>Multi-reviewer calibration</h4>
-        <div class="batch-input-grid">
-          <div>
-            <label for="calibration-reviewer-name">Reviewer name</label>
-            <input id="calibration-reviewer-name" type="text" placeholder="e.g., Alex (Hiring Manager)">
+        <p id="review-save-status" class="status muted" aria-live="polite"></p>
+
+        <details class="options-drawer">
+          <summary>Multi-Reviewer Calibration &amp; Audit Trail</summary>
+          <div class="options-drawer-body">
+            <div class="batch-input-grid">
+              <div>
+                <label for="calibration-reviewer-name">Reviewer Name</label>
+                <input id="calibration-reviewer-name" type="text" placeholder="e.g., Alex (Hiring Manager)">
+              </div>
+              <div class="align-end">
+                <button type="button" id="submit-calibration-btn" class="secondary">Submit Calibration</button>
+              </div>
+            </div>
+            <div id="calibration-summary"></div>
+            <details id="audit-details" class="batch-raw-details">
+              <summary>Candidate Audit Trail</summary>
+              <div id="audit-trail-body" class="table-wrap"></div>
+            </details>
           </div>
-          <div class="align-end">
-            <button type="button" id="submit-calibration-btn" class="secondary">Submit calibration rating</button>
-          </div>
-        </div>
-        <div id="calibration-summary"></div>
-        <details id="audit-details" class="batch-raw-details">
-          <summary>Candidate audit trail</summary>
-          <div id="audit-trail-body" class="table-wrap"></div>
         </details>
       </div>
 
-      <h3>Evidence Breakdown by Criterion (P1–P6)</h3>
-      <div id="parameter-results"></div>
-      <div id="jd-overlap-section" class="hidden">
-        <h3>Job Description &amp; Must-Have Fit (Separate Estimate)</h3>
-        <div id="jd-overlap-result" class="evidence-card"></div>
-      </div>
-      <h3>Education &amp; Institution Context</h3>
-      <div id="education-result" class="evidence-card"></div>
-      <h3>Suggested Career Track / Fit</h3>
-      <div id="persona-result" class="evidence-grid"></div>
-      <h3>Extracted CV Signals</h3>
-      <div id="evidence" class="evidence-grid" aria-live="polite"></div>
-      <h3>Methodological Notes &amp; Warnings</h3>
-      <ul id="warnings"></ul>
+      <details class="options-drawer" id="deep-details-drawer">
+        <summary>Detailed Signals, Education Context, Career Fit, Evidence Ledger &amp; Warnings</summary>
+        <div class="options-drawer-body">
+          <h3>Education &amp; Institution Context</h3>
+          <div id="education-result" class="evidence-card"></div>
+          <h3>Suggested Career Track / Fit</h3>
+          <div id="persona-result" class="evidence-grid"></div>
+          <h3>Extracted CV Signals</h3>
+          <div id="evidence" class="evidence-grid" aria-live="polite"></div>
+          <h3>Methodological Notes &amp; Warnings</h3>
+          <ul id="warnings"></ul>
+        </div>
+      </details>
     </section>
 
     <section class="panel" id="batch-panel" data-tab-group="batch">
       <div class="feature-spotlight">
         <div class="feature-spotlight-copy">
-          <span class="section-kicker">Bulk Screening</span>
-          <h2>Evaluate Multiple CVs, ZIP, or a Folder</h2>
-          <p class="muted">Select multiple CVs, upload a <code>.zip</code> archive, or choose an entire folder. Large selections are automatically chunked, duplicates are flagged via content fingerprints, and non-CV files are skipped safely.</p>
+          <h2>Batch Screening (Files, ZIP, or Folder)</h2>
+          <p class="muted">Upload multiple CVs, a <code>.zip</code> archive, or an entire folder. Large sets are chunked automatically, duplicates are flagged, and non-CV files are skipped.</p>
         </div>
         <figure class="feature-spotlight-media">
-          <img src="/static/images/cv-intake.jpg" alt="Layered resume documents floating above a glowing batch upload tray" loading="lazy">
+          <img src="/static/images/cv-intake.jpg" alt="Layered resume documents floating above a batch upload tray" loading="lazy">
         </figure>
       </div>
       <form id="batch-form" enctype="multipart/form-data">
@@ -278,20 +323,20 @@
             <p class="dropzone-hint">PDF, DOCX, TXT, TEXT, or ZIP archive</p>
           </div>
           <div class="dropzone">
-            <label for="batch-folder">Or Select an Entire CV Folder</label>
+            <label for="batch-folder">Or Select an Entire Folder</label>
             <input id="batch-folder" type="file" webkitdirectory directory multiple>
             <p class="dropzone-hint">Recursively scans folder &amp; skips non-CV files</p>
           </div>
         </div>
         <p id="batch-file-list" class="muted">No files selected.</p>
-        <p class="muted helper-note">The role preset, candidate group, domain profile, and JD settings above apply to the whole batch.</p>
-        <button type="submit">Evaluate all CVs</button>
+        <p class="muted helper-note">Uses the experience level, role preset, JD, and verification settings from the Evaluate tab.</p>
+        <button type="submit">Evaluate All CVs</button>
       </form>
       <p id="batch-status" class="status" aria-live="polite"></p>
       <div id="batch-results" class="hidden">
         <div class="row-actions">
-          <button type="button" id="download-batch-json" class="secondary">Download batch JSON</button>
-          <button type="button" id="download-batch-csv" class="secondary">Download comparison CSV</button>
+          <button type="button" id="download-batch-json" class="secondary">Download JSON</button>
+          <button type="button" id="download-batch-csv" class="secondary">Download CSV</button>
         </div>
         <p id="batch-summary" class="muted"></p>
         <div id="batch-skipped" class="hidden"></div>
@@ -303,9 +348,8 @@
     <section class="panel" id="pipeline-panel" data-tab-group="pipeline">
       <div class="feature-spotlight">
         <div class="feature-spotlight-copy">
-          <span class="section-kicker">HR Workspace</span>
           <h2>Saved Candidates Pipeline</h2>
-          <p class="muted">Browse evaluated CVs stored in the workspace, manage shortlist stages, toggle blind screening to hide candidate identities, or open any record for multi-reviewer calibration.</p>
+          <p class="muted">Filter stored evaluations, update shortlist stages, or enable Blind Review Mode to redact candidate PII, project links, and institutions.</p>
         </div>
         <figure class="feature-spotlight-media">
           <img src="/static/images/blind-calibration.jpg" alt="Privacy shield and multi-reviewer calibration sliders illustration" loading="lazy">
@@ -313,13 +357,13 @@
       </div>
       <div class="research-input-grid">
         <div>
-          <label for="pipeline-role-filter">Filter by role</label>
+          <label for="pipeline-role-filter">Filter by Role</label>
           <select id="pipeline-role-filter">
             <option value="">All roles</option>
           </select>
         </div>
         <div>
-          <label for="pipeline-status-filter">Filter by status</label>
+          <label for="pipeline-status-filter">Filter by Status</label>
           <select id="pipeline-status-filter">
             <option value="">All statuses</option>
             <option value="new">New</option>
@@ -330,34 +374,53 @@
           </select>
         </div>
         <div>
-          <label for="pipeline-search">Search candidate or file</label>
+          <label for="pipeline-search">Search</label>
           <input id="pipeline-search" type="search" placeholder="Name, email, or filename">
         </div>
       </div>
       <div class="row-actions">
-        <button type="button" id="refresh-pipeline-btn" class="secondary">Refresh list</button>
-        <button type="button" id="export-pipeline-csv" class="secondary">Export filtered CSV</button>
-        <button type="button" id="purge-retention-btn" class="secondary">Purge &gt;90d records</button>
+        <button type="button" id="refresh-pipeline-btn" class="secondary">Refresh</button>
+        <button type="button" id="export-pipeline-csv" class="secondary">Export CSV</button>
+        <button type="button" id="purge-retention-btn" class="secondary">Purge &gt;90d</button>
         <label class="inline-checkbox" for="blind-review-toggle">
           <input id="blind-review-toggle" type="checkbox">
-          Blind Review Mode (Redact Candidate PII &amp; Institutions)
+          Blind Review Mode
         </label>
       </div>
       <div id="pipeline-blind-banner" class="blind-banner hidden" role="status">
-        Blind Review Mode Active — Candidate names, emails, phones, filenames, and institutions are hidden in the table and detail views.
+        Blind Review Mode Active — Candidate names, emails, phones, filenames, project URLs, and institutions are hidden.
       </div>
       <p id="pipeline-status" class="status muted" aria-live="polite"></p>
       <div id="pipeline-table-wrap" class="table-wrap"></div>
     </section>
 
+    <section class="panel" id="roles-panel" data-tab-group="weights">
+      <div class="panel-head">
+        <div>
+          <h2>Role Presets</h2>
+          <p class="muted helper-note">Save the current experience level, domain, JD, required keywords, and custom AHP weights as a reusable role.</p>
+        </div>
+      </div>
+      <div class="batch-input-grid">
+        <div>
+          <label for="new-role-title">New Role Preset Title</label>
+          <input id="new-role-title" type="text" placeholder="e.g., Backend Python Engineer">
+        </div>
+        <div class="align-end row-actions">
+          <button type="button" id="save-role-btn">Save Role Preset</button>
+          <button type="button" id="delete-role-btn" class="secondary">Delete Active Role</button>
+        </div>
+      </div>
+      <p id="role-status" class="status muted" aria-live="polite"></p>
+    </section>
+
     <section class="panel" id="ahp-custom-panel" data-tab-group="weights">
       <div class="panel-head">
         <div>
-          <span class="section-kicker">AHP Configuration</span>
           <h2>Customize Criterion Priorities (AHP)</h2>
         </div>
       </div>
-      <p class="muted">AHP weights describe criterion importance; 1–5 ratings describe evidence found in the CV. For each pair, choose how much more important the left criterion is than the right.</p>
+      <p class="muted">AHP weights describe criterion importance; 1–5 ratings describe evidence found in the CV.</p>
       <div class="row-actions">
         <button id="show-pairwise" type="button" class="secondary">Edit Pairwise Priorities</button>
         <button id="reset-pairwise" type="button" class="secondary">Reset to Provisional Weights</button>
@@ -369,17 +432,16 @@
     <section class="panel" id="ahp-seed-panel" data-tab-group="weights">
       <div class="panel-head">
         <div>
-          <span class="section-kicker">Baseline Reference</span>
           <h2>Active Baseline Weights</h2>
         </div>
       </div>
-      <p class="muted">These baseline weights come from seed pairwise matrices, not real expert responses. Replace them with consistent hiring-panel judgments before reporting research findings.</p>
+      <p class="muted">Baseline weights come from seed pairwise matrices; validate with your hiring panel for formal use.</p>
       <button id="load-weights" type="button" class="secondary">Show Weights for Selected Group</button>
       <div id="weights-result"></div>
     </section>
 
     <footer>CV Evaluation Studio · Transparent AHP decision-support workspace — never use for automated hiring/rejection without human review.</footer>
   </main>
-  <script src="/static/app.js?v=22" defer></script>
+  <script src="/static/app.js?v=24" defer></script>
 </body>
 </html>

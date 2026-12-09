@@ -13,7 +13,7 @@ from pypdf import PdfReader
 from docx import Document
 from starlette.concurrency import run_in_threadpool
 
-from .ahp import PARAMETERS, SEED_MATRICES, calculate_ahp
+from .ahp import PARAMETERS, SEED_MATRICES, calculate_ahp, calculate_topsis_score, evaluate_hurdles, parse_min_scores
 from .auth import (
     SESSION_COOKIE_NAME,
     VALID_USER_ROLES,
@@ -47,9 +47,12 @@ from .db import (
     redact_stored_pii,
     save_evaluation,
     update_evaluation_review,
+    update_evaluation_verification,
 )
 from .scoring import DOMAIN_CONFIG, RUBRIC_CONFIG, extract_features, job_description_overlap, required_criteria_check, weighted_score
+from .semantic import analyze_semantics, _TORCH_AVAILABLE as SEMANTIC_TORCH_AVAILABLE
 from .taxonomy import recommend_departments
+from .verifier import extract_project_links, verify_project_links
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ALLOWED_EXTENSIONS = (".pdf", ".docx", ".txt", ".text")
@@ -147,6 +150,10 @@ def _evaluate_cv_bytes(
     custom_weights_used: bool,
     job_description: str | None = None,
     required_terms: str | None = None,
+    verify_links: bool = False,
+    use_semantic: bool = True,
+    min_scores: list[int | None] | None = None,
+    require_all_must_have: bool = False,
 ) -> dict:
     ext = Path(filename).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
@@ -178,6 +185,20 @@ def _evaluate_cv_bytes(
     result["department_persona"] = recommend_departments(text)
     result["job_description_overlap"] = job_description_overlap(text, job_description)
     result["required_criteria_check"] = required_criteria_check(text, required_terms)
+    result["project_links_detected"] = extract_project_links(text)
+    result["semantic_analysis"] = (
+        analyze_semantics(text, group, ahp["weights"], job_description) if use_semantic else None
+    )
+    if verify_links:
+        meta = result.get("candidate_metadata") or {}
+        result["project_verification"] = verify_project_links(
+            text,
+            claimed_skills=(result.get("evidence") or {}).get("skills_detected"),
+            candidate_name=meta.get("name"),
+            candidate_email=meta.get("email"),
+        )
+    else:
+        result["project_verification"] = None
     result["group"] = group
     result["weights"] = ahp["weights"]
     result["weights_percent"] = ahp["weights_percent"]
@@ -186,6 +207,13 @@ def _evaluate_cv_bytes(
     result["ahp_weights_provisional"] = not custom_weights_used
     result["score_interpretation"] = "Weighted CV-evidence score, not a probability of hiring or a verified measure of candidate ability."
     result["overall_ahp_score"] = weighted_score(result["scores"], result["weights"])
+    result["topsis_score"] = calculate_topsis_score(result["scores"], result["weights"])
+    result["hurdle_check"] = evaluate_hurdles(
+        result["scores"],
+        min_scores=min_scores,
+        required_check=result["required_criteria_check"],
+        require_all_must_have=require_all_must_have,
+    )
     result["weighted_contributions"] = [round(100 * float(w) * float(r) / 5, 2) for r, w in zip(result["scores"], result["weights"])]
     result["ahp_lambda_max"] = ahp["lambda_max"]
     result["ahp_consistency_index"] = ahp["consistency_index"]
@@ -207,6 +235,7 @@ def health():
         "domain_profiles_version": DOMAIN_CONFIG["version"],
         "auth_enabled": auth_enabled(),
         "ocr_available": ocr_available(),
+        "semantic_engine": "pytorch-subword-neural" if SEMANTIC_TORCH_AVAILABLE else "numpy-subword-neural",
         "database_ready": True,
         "notice": "Decision-support tool; review scores manually.",
     }
@@ -321,11 +350,19 @@ async def evaluate_cv(
     job_description: str | None = Form(None),
     required_terms: str | None = Form(None),
     role_id: str | None = Form(None),
+    min_scores: str | None = Form(None),
+    require_all_must_have: bool = Form(False),
+    verify_links: bool = Form(False),
+    use_semantic: bool = Form(True),
     save: bool = Form(True),
     current_user: dict = Depends(require_role(("admin", "recruiter"))),
 ):
     _validate_group_and_domain(group, domain)
     ahp, custom_weights_used = _resolve_ahp(group, custom_matrix)
+    try:
+        parsed_min_scores = parse_min_scores(min_scores)
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(400, f"Invalid min_scores: {exc}")
     data = await _read_upload_bounded(file, MAX_UPLOAD_BYTES, "File")
     filename = file.filename or ""
     result = await run_in_threadpool(
@@ -338,6 +375,10 @@ async def evaluate_cv(
         custom_weights_used,
         job_description,
         required_terms,
+        verify_links,
+        use_semantic,
+        parsed_min_scores,
+        require_all_must_have,
     )
     if save:
         try:
@@ -411,6 +452,10 @@ async def evaluate_batch(
     job_description: str | None = Form(None),
     required_terms: str | None = Form(None),
     role_id: str | None = Form(None),
+    min_scores: str | None = Form(None),
+    require_all_must_have: bool = Form(False),
+    verify_links: bool = Form(False),
+    use_semantic: bool = Form(True),
     save: bool = Form(True),
     current_user: dict = Depends(require_role(("admin", "recruiter"))),
 ):
@@ -421,6 +466,10 @@ async def evaluate_batch(
     if len(files) > 30:
         raise HTTPException(413, "Upload up to 30 files per batch request.")
     ahp, custom_weights_used = _resolve_ahp(group, custom_matrix)
+    try:
+        parsed_min_scores = parse_min_scores(min_scores)
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(400, f"Invalid min_scores: {exc}")
 
     work_items: list[tuple[str, bytes]] = []
     skipped_files: list[dict] = []
@@ -459,6 +508,10 @@ async def evaluate_batch(
                 custom_weights_used,
                 job_description,
                 required_terms,
+                verify_links,
+                use_semantic,
+                parsed_min_scores,
+                require_all_must_have,
             )
             meta = result.get("candidate_metadata") or {}
             if save:
@@ -488,6 +541,8 @@ async def evaluate_batch(
                 "duplicate_of": duplicate_of,
                 "result": result,
                 "score": result["overall_ahp_score"],
+                "topsis_score": result["topsis_score"],
+                "hurdle_passed": (result["hurdle_check"] or {}).get("passed", True),
                 "ratings": result.get("scores"),
                 "persona": result["department_persona"].get("suggestions", []),
             })
@@ -497,7 +552,7 @@ async def evaluate_batch(
             item["error"] = f"Evaluation error: {exc}"
         results.append(item)
     successful = [x for x in results if x["status"] == "success"]
-    ranked = sorted(successful, key=lambda x: x["score"], reverse=True)
+    ranked = sorted(successful, key=lambda x: (x.get("hurdle_passed", True), x["score"]), reverse=True)
     return {
         "group": group,
         "count": len(results),
@@ -517,6 +572,8 @@ async def evaluate_batch(
                 "duplicate_warning": x.get("duplicate_warning", False),
                 "duplicate_of": x.get("duplicate_of"),
                 "score": x["score"],
+                "topsis_score": x.get("topsis_score"),
+                "hurdle_passed": x.get("hurdle_passed", True),
                 "ratings": x["ratings"],
             }
             for i, x in enumerate(ranked)
@@ -541,6 +598,7 @@ class RoleCreateRequest(BaseModel):
     job_description: str = ""
     required_terms: str = ""
     custom_matrix: list[list[float]] | None = None
+    min_scores: list[int | None] | None = None
     actor: str = "hr_reviewer"
 
 
@@ -557,6 +615,10 @@ def api_create_role(req: RoleCreateRequest, current: dict = Depends(require_role
             calculate_ahp(req.custom_matrix)
         except ValueError as exc:
             raise HTTPException(400, f"Invalid custom AHP matrix: {exc}")
+    try:
+        parsed_min = parse_min_scores(req.min_scores)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid min_scores: {exc}")
     actor = current["username"] if current.get("auth_enabled") else req.actor
     try:
         role = create_role(
@@ -566,6 +628,7 @@ def api_create_role(req: RoleCreateRequest, current: dict = Depends(require_role
             job_description=req.job_description,
             required_terms=req.required_terms,
             custom_matrix=req.custom_matrix,
+            min_scores=parsed_min,
             actor=actor,
         )
     except ValueError as exc:
@@ -683,6 +746,37 @@ def api_get_calibration_reviews(
     if not summary:
         raise HTTPException(404, "Evaluation not found.")
     return summary
+
+
+@app.post("/api/evaluations/{review_id}/verify-links")
+async def api_verify_evaluation_links(
+    review_id: str,
+    blind: bool = False,
+    current: dict = Depends(require_role(("admin", "recruiter", "hiring_manager"))),
+):
+    existing = await run_in_threadpool(get_evaluation, review_id)
+    if not existing:
+        raise HTTPException(404, "Evaluation not found.")
+    res = existing["result"]
+    links_obj = res.get("project_links_detected") or {}
+    raw_urls = [
+        *(r.get("url", "") for r in links_obj.get("github_repos") or []),
+        *(p.get("url", "") for p in links_obj.get("github_profiles") or []),
+        *(links_obj.get("live_urls") or []),
+        *((res.get("candidate_metadata") or {}).get("links") or []),
+    ]
+    link_text = "\n".join(u for u in raw_urls if u)
+    meta = res.get("candidate_metadata") or {}
+    claimed_skills = (res.get("evidence") or {}).get("skills_detected") or []
+    verification = await run_in_threadpool(
+        verify_project_links,
+        link_text,
+        claimed_skills,
+        meta.get("name"),
+        meta.get("email"),
+    )
+    updated = await run_in_threadpool(update_evaluation_verification, review_id, verification, current["username"])
+    return apply_blind_redaction(updated) if blind else updated
 
 
 @app.post("/api/evaluations/{review_id}/redact-pii")

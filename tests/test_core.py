@@ -609,8 +609,219 @@ def test_unknown_role_id_rejected_and_ui_fixes_present():
     assert 'const customNote' in js_text
     html_text = client.get('/').text
     assert '.text' in html_text
+    for cid in ('verify-links-toggle', 'use-semantic-toggle', 'verify-links-btn', 'semantic-score-card', 'verification-section'):
+        assert f'id="{cid}"' in html_text
     for img_path in ('/static/images/hero-engine.jpg', '/static/images/cv-intake.jpg', '/static/images/blind-calibration.jpg'):
         assert client.get(img_path).status_code == 200
+
+
+def test_ssrf_guard_and_github_project_link_verification():
+    import httpx
+    from app.verifier import is_safe_public_url, verify_project_links
+
+    for bad_url in (
+        'http://127.0.0.1/secret',
+        'http://169.254.169.254/latest/meta-data/',
+        'http://localhost:8000/api/health',
+        'http://10.0.0.5/internal',
+        'ftp://example.com/file',
+    ):
+        ok, _ = is_safe_public_url(bad_url)
+        assert ok is False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url == 'https://api.github.com/repos/janedoe/ml-service':
+            return httpx.Response(200, json={
+                'full_name': 'janedoe/ml-service',
+                'description': 'Python analytics service',
+                'fork': False,
+                'archived': False,
+                'stargazers_count': 12,
+                'forks_count': 2,
+                'topics': ['python', 'fastapi'],
+                'language': 'Python',
+            })
+        if url == 'https://api.github.com/repos/janedoe/ml-service/languages':
+            return httpx.Response(200, json={'Python': 8500, 'Dockerfile': 500})
+        if url == 'https://api.github.com/repos/janedoe/ml-service/contents/':
+            return httpx.Response(200, json=[
+                {'name': 'README.md'},
+                {'name': 'tests'},
+                {'name': '.github'},
+                {'name': 'Dockerfile'},
+                {'name': 'requirements.txt'},
+            ])
+        if url.startswith('https://api.github.com/repos/janedoe/ml-service/commits'):
+            return httpx.Response(200, json=[
+                {'author': {'login': 'janedoe'}, 'commit': {'author': {'name': 'Jane Doe', 'email': 'jane@example.com'}}}
+            ])
+        return httpx.Response(404)
+
+    mock_client = httpx.Client(transport=httpx.MockTransport(handler))
+    cv_text = 'Jane Doe\njane@example.com\nProjects\nBuilt https://github.com/janedoe/ml-service using Python, Docker, and Kubernetes.'
+    res = verify_project_links(
+        cv_text,
+        claimed_skills=['Python', 'Docker', 'Kubernetes'],
+        candidate_name='Jane Doe',
+        candidate_email='jane@example.com',
+        client=mock_client,
+    )
+    assert res['verified_repo_count'] == 1
+    assert res['original_repo_count'] == 1
+    assert 'Python' in res['corroborated_skills']
+    assert 'Docker' in res['corroborated_skills']
+    assert 'Kubernetes' in res['uncorroborated_claimed_skills']
+    assert res['github_repos'][0]['signals']['has_readme'] is True
+    assert res['github_repos'][0]['signals']['has_tests'] is True
+    assert res['github_repos'][0]['signals']['has_ci'] is True
+    assert res['github_repos'][0]['author_match_hint'] == 'matched_name_or_handle'
+    assert res['included_in_ahp_score'] is False
+
+
+def test_on_demand_link_verification_and_blind_redaction(monkeypatch):
+    from app import main as app_main
+
+    def fake_verify(cv_text, claimed_skills=None, candidate_name=None, candidate_email=None):
+        return {
+            'links_found_count': 1,
+            'verified_repo_count': 1,
+            'original_repo_count': 1,
+            'verified_profile_count': 0,
+            'reachable_live_count': 0,
+            'github_repos': [{
+                'url': 'https://github.com/janedoe/ml-service',
+                'full_name': 'janedoe/ml-service',
+                'status': 'verified',
+                'verified': True,
+                'is_fork': False,
+                'languages': ['Python'],
+                'signals': {'has_readme': True, 'has_tests': True},
+                'author_match_hint': 'matched_name_or_handle',
+            }],
+            'github_profiles': [],
+            'live_urls': [],
+            'corroborated_skills': ['Python'],
+            'uncorroborated_claimed_skills': [],
+            'additional_repo_skills': [],
+            'verification_score': 85.0,
+            'included_in_ahp_score': False,
+            'note': 'Verified via mock.',
+        }
+
+    monkeypatch.setattr(app_main, 'verify_project_links', fake_verify)
+    cv_bytes = (
+        b"Jane Doe\njane@example.com\nhttps://github.com/janedoe/ml-service\nProjects\n"
+        + b"Built a Python SQL analytics engine and automated testing suite. " * 6
+    )
+    ev = client.post('/api/evaluate', files={'file': ('jane.txt', cv_bytes, 'text/plain')}, data={'group': 'fresher'}).json()
+    rid = ev['review_id']
+    assert ev['project_links_detected']['github_repos'][0]['repo'] == 'ml-service'
+
+    verified = client.post(f'/api/evaluations/{rid}/verify-links').json()
+    assert verified['result']['project_verification']['verified_repo_count'] == 1
+
+    blind = client.get(f'/api/evaluations/{rid}?blind=true').json()
+    assert blind['result']['project_links_detected']['github_repos'] == []
+    assert blind['result']['project_verification']['blind_redacted'] is True
+    assert blind['result']['project_verification']['github_repos'][0]['url'] == '[REDACTED]'
+    assert blind['result']['project_verification']['github_repos'][0]['full_name'] == 'repo_1'
+
+
+def test_advisory_neural_semantic_analysis_and_opt_out():
+    cv_bytes = (
+        b"Projects\n"
+        + b"Architected containerized microservices, mentored junior engineers, and reduced API latency by 40%. " * 4
+    )
+    jd_text = "Seeking a software engineer experienced with microservices, containerization, and latency optimization."
+
+    with_sem = client.post(
+        '/api/evaluate',
+        files={'file': ('sem.txt', cv_bytes, 'text/plain')},
+        data={'group': 'experienced', 'job_description': jd_text, 'use_semantic': 'true'},
+    ).json()
+    without_sem = client.post(
+        '/api/evaluate',
+        files={'file': ('sem.txt', cv_bytes, 'text/plain')},
+        data={'group': 'experienced', 'job_description': jd_text, 'use_semantic': 'false'},
+    ).json()
+
+    assert without_sem['semantic_analysis'] is None
+    assert with_sem['overall_ahp_score'] == without_sem['overall_ahp_score']
+    sem = with_sem['semantic_analysis']
+    assert sem['included_in_ahp_score'] is False
+    assert 20 <= sem['advisory_semantic_score'] <= 100
+    assert len(sem['criterion_alignment']) == 5
+    assert sem['jd_semantic_match']['semantic_similarity_percent'] > 0
+
+
+def test_car_bullet_scoring_and_timeline_recency_merging():
+    from app.scoring import parse_timeline_and_recency, score_car_bullets
+
+    cv_text = (
+        "Work Experience\n"
+        "Senior Engineer (Jan 2021 - Dec 2023)\n"
+        "- Redesigned checkout microservice in Python across enterprise traffic, cutting p95 latency by 42%.\n"
+        "- Responsible for attending weekly status meetings.\n"
+        "Side Project (Jun 2021 - Dec 2022)\n"
+        "- Built SQL analytics dashboard.\n"
+        "Earlier Role (Jan 2016 - Dec 2017)\n"
+        "- Maintained legacy Java service.\n"
+    )
+    car = score_car_bullets(cv_text)
+    assert car['full_car_count'] >= 1
+    assert car['duty_only_count'] >= 1
+    assert 'Redesigned checkout microservice' in car['strong_examples'][0]
+
+    # Jan 2021-Dec 2023 (36m) merged with Jun 2021-Dec 2022 (overlap) + Jan 2016-Dec 2017 (24m) = 60m
+    tl = parse_timeline_and_recency(cv_text, ['Python', 'SQL', 'Java'], reference_year=2025)
+    assert tl['net_dated_months'] == 60
+    assert 'Python' in tl['recent_skills']
+    assert 'Java' in tl['older_skills']
+
+
+def test_topsis_hurdle_cutoffs_and_skill_taxonomy():
+    import json
+    from app.ahp import calculate_topsis_score
+    from app.scoring import job_description_overlap, required_criteria_check
+    from app.taxonomy import infer_skill_hierarchy
+
+    w = [1 / 6] * 6
+    assert calculate_topsis_score([5] * 6, w) == 100.0
+    assert calculate_topsis_score([1] * 6, w) == 0.0
+    # Same arithmetic mean (4.0 -> AHP 80.0), but balanced [4]*6 beats lopsided [5,5,5,5,2,2] under TOPSIS
+    assert calculate_topsis_score([4] * 6, w) > calculate_topsis_score([5, 5, 5, 5, 2, 2], w)
+
+    tax = infer_skill_hierarchy("Built FastAPI services backed by PostgreSQL and Docker.", ["Python", "PostgreSQL", "Docker"])
+    parents = {n['parent_category'] for n in tax['parent_categories']}
+    assert 'Relational Databases' in parents
+    assert 'Python Web Frameworks' in parents
+
+    req = required_criteria_check("Built APIs with PostgreSQL and FastAPI.", "PostgreSQL, Relational Databases, Kubernetes")
+    assert 'PostgreSQL' in req['matched_required']
+    assert any(r['term'] == 'Relational Databases' for r in req['taxonomy_related_matches'])
+    assert 'Kubernetes' in req['missing_required']
+
+    jd = job_description_overlap("Built APIs with PostgreSQL.", "Seeking Relational Databases experience.")
+    assert any('Relational Databases' in item for item in jd['taxonomy_related_matches'])
+
+    cv_bytes = b"Projects\n" + b"Built a Python SQL dashboard with testing. " * 6
+    res = client.post(
+        '/api/evaluate',
+        files={'file': ('hurdle.txt', cv_bytes, 'text/plain')},
+        data={
+            'group': 'fresher',
+            'min_scores': json.dumps([5, None, None, None, None, None]),
+            'required_terms': 'Python, Terraform',
+            'require_all_must_have': 'true',
+        },
+    ).json()
+    assert 0.0 <= res['topsis_score'] <= 100.0
+    assert res['hurdle_check']['passed'] is False
+    gate_types = {g['type'] for g in res['hurdle_check']['failed_gates']}
+    assert {'criterion_minimum', 'required_keywords'}.issubset(gate_types)
+
+
 
 
 

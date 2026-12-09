@@ -1,0 +1,78 @@
+{
+  "version": "1.0.0",
+  "note": "Lightweight ESCO/O*NET-inspired skill hierarchy for transparent capability inference and taxonomy-aware JD matching.",
+  "nodes": [
+    {
+      "id": "python_web",
+      "parent": "Python Web Frameworks",
+      "capability": "Backend API Development",
+      "children": ["fastapi", "django", "flask", "python"]
+    },
+    {
+      "id": "node_backend",
+      "parent": "Node.js Backend",
+      "capability": "Backend API Development",
+      "children": ["node.js", "express", "rest api", "graphql"]
+    },
+    {
+      "id": "frontend_web",
+      "parent": "Frontend Web Stack",
+      "capability": "Web Frontend Development",
+      "children": ["react", "typescript", "javascript", "html", "css", "next.js"]
+    },
+    {
+      "id": "relational_db",
+      "parent": "Relational Databases",
+      "capability": "Data Storage & Querying",
+      "children": ["postgresql", "mysql", "sqlite", "sql"]
+    },
+    {
+      "id": "nosql_db",
+      "parent": "NoSQL & Caching",
+      "capability": "Data Storage & Querying",
+      "children": ["mongodb", "redis", "dynamodb"]
+    },
+    {
+      "id": "cloud_platforms",
+      "parent": "Cloud Platforms",
+      "capability": "Cloud & Infrastructure",
+      "children": ["aws", "azure", "gcp"]
+    },
+    {
+      "id": "devops_containers",
+      "parent": "DevOps & Containers",
+      "capability": "Cloud & Infrastructure",
+      "children": ["docker", "kubernetes", "ci/cd", "linux", "git", "terraform"]
+    },
+    {
+      "id": "ml_frameworks",
+      "parent": "ML & AI Frameworks",
+      "capability": "Applied AI / Machine Learning",
+      "children": ["machine learning", "pytorch", "tensorflow", "scikit-learn", "deep learning", "nlp"]
+    },
+    {
+      "id": "data_bi",
+      "parent": "Data Analytics & BI",
+      "capability": "Business Intelligence & Analytics",
+      "children": ["pandas", "numpy", "power bi", "tableau", "excel", "data analysis", "reporting"]
+    },
+    {
+      "id": "finance_control",
+      "parent": "Financial Accounting & Control",
+      "capability": "Finance & Risk Governance",
+      "children": ["accounting", "financial reporting", "audit", "budgeting", "forecasting", "reconciliation"]
+    },
+    {
+      "id": "ops_delivery",
+      "parent": "Operations & Delivery",
+      "capability": "Delivery & Process Management",
+      "children": ["project management", "agile", "scrum", "supply chain", "logistics", "quality assurance", "testing"]
+    },
+    {
+      "id": "people_stakeholders",
+      "parent": "Leadership & Stakeholder Skills",
+      "capability": "Collaboration & People Leadership",
+      "children": ["stakeholder management", "leadership", "teamwork", "communication", "customer service", "training"]
+    }
+  ]
+}

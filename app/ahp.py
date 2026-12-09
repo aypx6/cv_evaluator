@@ -49,3 +49,93 @@ def calculate_ahp(matrix):
         "consistency_acceptable": cr <= 0.10,
         "note": "CR <= 0.10 is a common guideline. Review judgments if higher."
     }
+
+
+def calculate_topsis_score(scores: list[int | float | None], weights: list[float]) -> float:
+    """TOPSIS closeness coefficient (0-100) using fixed 1-5 rubric ideal/anti-ideal anchors."""
+    if len(scores) != 6 or len(weights) != 6:
+        raise ValueError("Expected six scores and six weights.")
+    pairs = []
+    for s, w in zip(scores, weights):
+        if s is None:
+            continue
+        val = float(s)
+        wt = float(w)
+        if val < 1 or val > 5 or wt < 0:
+            raise ValueError("Scores must be 1..5 (or None) and weights non-negative.")
+        pairs.append((val, wt))
+    w_sum = sum(wt for _, wt in pairs)
+    if w_sum <= 0:
+        raise ValueError("At least one applicable criterion with positive weight is required.")
+    d_pos_sq = 0.0
+    d_neg_sq = 0.0
+    for val, wt in pairs:
+        wn = wt / w_sum
+        v = wn * (val / 5.0)
+        v_pos = wn * 1.0
+        v_neg = wn * (1.0 / 5.0)
+        d_pos_sq += (v - v_pos) ** 2
+        d_neg_sq += (v - v_neg) ** 2
+    d_pos = float(np.sqrt(d_pos_sq))
+    d_neg = float(np.sqrt(d_neg_sq))
+    denom = d_pos + d_neg
+    return round(100.0 * (d_neg / denom), 2) if denom > 0 else 0.0
+
+
+def parse_min_scores(raw_min_scores: str | list | None) -> list[int | None] | None:
+    """Parse optional per-criterion minimum thresholds from JSON string or list."""
+    if raw_min_scores is None or raw_min_scores == "":
+        return None
+    parsed = json.loads(raw_min_scores) if isinstance(raw_min_scores, str) else raw_min_scores
+    if not isinstance(parsed, list) or len(parsed) != 6:
+        raise ValueError("min_scores must be a list of 6 values (each 1-5 or null).")
+    out: list[int | None] = []
+    for val in parsed:
+        if val is None or val == "":
+            out.append(None)
+        else:
+            iv = int(val)
+            if iv < 1 or iv > 5:
+                raise ValueError("Each min_score threshold must be between 1 and 5.")
+            out.append(iv)
+    return out if any(v is not None for v in out) else None
+
+
+def evaluate_hurdles(
+    scores: list[int | None],
+    min_scores: list[int | None] | None = None,
+    required_check: dict | None = None,
+    require_all_must_have: bool = False,
+) -> dict | None:
+    """Non-compensatory hurdle gate check flagging criterion/keyword gaps without auto-rejecting."""
+    has_min = bool(min_scores and any(v is not None for v in min_scores))
+    if not has_min and not require_all_must_have:
+        return None
+    failed = []
+    if has_min and min_scores:
+        for idx, minimum in enumerate(min_scores):
+            if minimum is None:
+                continue
+            actual = scores[idx] if idx < len(scores) else None
+            if actual is None or actual < minimum:
+                failed.append({
+                    "type": "criterion_minimum",
+                    "parameter": PARAMETERS[idx],
+                    "parameter_index": idx + 1,
+                    "actual": actual,
+                    "minimum": minimum,
+                })
+    if require_all_must_have and required_check:
+        missing = required_check.get("missing_required") or []
+        if missing:
+            failed.append({
+                "type": "required_keywords",
+                "missing_terms": missing,
+            })
+    return {
+        "passed": len(failed) == 0,
+        "min_scores": min_scores,
+        "require_all_must_have": bool(require_all_must_have),
+        "failed_gates": failed,
+        "note": "Hurdle gates highlight unmet minimum criteria for human review; they never auto-reject candidates.",
+    }

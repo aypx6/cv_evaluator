@@ -118,6 +118,9 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(job_roles)").fetchall()}
+    if "min_scores_json" not in cols:
+        conn.execute("ALTER TABLE job_roles ADD COLUMN min_scores_json TEXT")
     conn.commit()
 
 
@@ -127,6 +130,7 @@ def init_db() -> None:
 
 
 def _row_to_role(row: sqlite3.Row) -> dict:
+    min_scores_raw = row["min_scores_json"] if "min_scores_json" in row.keys() else None
     return {
         "id": row["id"],
         "title": row["title"],
@@ -135,6 +139,7 @@ def _row_to_role(row: sqlite3.Row) -> dict:
         "job_description": row["job_description"] or "",
         "required_terms": row["required_terms"] or "",
         "custom_matrix": json.loads(row["custom_matrix_json"]) if row["custom_matrix_json"] else None,
+        "min_scores": json.loads(min_scores_raw) if min_scores_raw else None,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -147,6 +152,7 @@ def create_role(
     job_description: str = "",
     required_terms: str = "",
     custom_matrix: list[list[float]] | None = None,
+    min_scores: list[int | None] | None = None,
     actor: str = "hr_reviewer",
 ) -> dict:
     clean_title = (title or "").strip()
@@ -159,8 +165,8 @@ def create_role(
             """
             INSERT INTO job_roles (
                 id, title, candidate_group, domain, job_description,
-                required_terms, custom_matrix_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                required_terms, custom_matrix_json, min_scores_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 role_id,
@@ -170,6 +176,7 @@ def create_role(
                 job_description or "",
                 required_terms or "",
                 json.dumps(custom_matrix) if custom_matrix is not None else None,
+                json.dumps(min_scores) if min_scores is not None else None,
                 now,
                 now,
             ),
@@ -639,8 +646,86 @@ def apply_blind_redaction(record: dict) -> dict:
             for row in ev.get("evidence_ledger") or []:
                 if isinstance(row, dict) and isinstance(row.get("text"), str):
                     row["text"] = _scrub_text(row["text"])
+            car = ev.get("car_bullet_quality")
+            if isinstance(car, dict):
+                for key in ("strong_examples", "weak_examples"):
+                    if isinstance(car.get(key), list):
+                        car[key] = [_scrub_text(x) for x in car[key] if isinstance(x, str)]
+        if "project_links_detected" in result:
+            result["project_links_detected"] = {"github_repos": [], "github_profiles": [], "live_urls": []}
+        pv = result.get("project_verification")
+        if isinstance(pv, dict):
+            pv["github_repos"] = [
+                {
+                    "url": "[REDACTED]",
+                    "full_name": f"repo_{idx + 1}",
+                    "status": r.get("status"),
+                    "verified": r.get("verified"),
+                    "is_fork": r.get("is_fork"),
+                    "languages": r.get("languages"),
+                    "signals": r.get("signals"),
+                    "author_match_hint": r.get("author_match_hint"),
+                }
+                for idx, r in enumerate(pv.get("github_repos") or [])
+            ]
+            pv["github_profiles"] = [
+                {
+                    "url": "[REDACTED]",
+                    "owner": "[REDACTED]",
+                    "status": p.get("status"),
+                    "verified": p.get("verified"),
+                    "public_repos": p.get("public_repos"),
+                    "original_repos_sampled": p.get("original_repos_sampled"),
+                    "languages": p.get("languages"),
+                }
+                for p in (pv.get("github_profiles") or [])
+            ]
+            pv["live_urls"] = [
+                {"url": "[REDACTED]", "status": u.get("status"), "reachable": u.get("reachable"), "http_status": u.get("http_status")}
+                for u in (pv.get("live_urls") or [])
+            ]
+            pv["blind_redacted"] = True
+        sa = result.get("semantic_analysis")
+        if isinstance(sa, dict):
+            for crit in sa.get("criterion_alignment") or []:
+                for ex in crit.get("top_semantic_excerpts") or []:
+                    if isinstance(ex, dict) and isinstance(ex.get("text"), str):
+                        ex["text"] = _scrub_text(ex["text"])
+            jd_sem = sa.get("jd_semantic_match")
+            if isinstance(jd_sem, dict):
+                for ex in jd_sem.get("top_aligned_cv_excerpts") or []:
+                    if isinstance(ex, dict) and isinstance(ex.get("text"), str):
+                        ex["text"] = _scrub_text(ex["text"])
     redacted["blind_mode"] = True
     return redacted
+
+
+def update_evaluation_verification(review_id: str, verification: dict, actor: str = "hr_reviewer") -> dict | None:
+    existing = get_evaluation(review_id)
+    if not existing:
+        return None
+    res = existing["result"]
+    res["project_verification"] = verification
+    now = _utc_now()
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE evaluations SET result_json = ?, updated_at = ? WHERE review_id = ?",
+            (json.dumps(res), now, review_id),
+        )
+        conn.commit()
+    log_audit(
+        "evaluation",
+        review_id,
+        "links_verified",
+        actor=actor,
+        rubric_version=existing.get("rubric_version"),
+        details={
+            "links_found_count": verification.get("links_found_count", 0),
+            "verified_repo_count": verification.get("verified_repo_count", 0),
+            "verification_score": verification.get("verification_score"),
+        },
+    )
+    return get_evaluation(review_id)
 
 
 def count_users() -> int:

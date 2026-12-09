@@ -1,11 +1,12 @@
 """Transparent rule-based CV feature extraction and rubric scoring."""
 from __future__ import annotations
+from datetime import datetime, timezone
 import math
 import re
 import hashlib
 import json
 from pathlib import Path
-from .taxonomy import education_taxonomy
+from .taxonomy import education_taxonomy, infer_skill_hierarchy
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 DOMAIN_CONFIG = json.loads((CONFIG_DIR / "domain_profiles.json").read_text(encoding="utf-8"))
@@ -91,9 +92,38 @@ P1_EVIDENCE_RE = re.compile(r"\b(?:project|projects|internship|intern|freelance|
 P3_EVIDENCE_RE = re.compile(r"\b(?:degree|bachelor|b\.?tech|b\.?sc|master|m\.?tech|m\.?sc|diploma|phd|doctorate|university|college|gpa|cgpa)\b|certif|licen[cs]e|course|training", re.I)
 P4_ACTION_RE = re.compile(r"\b(?:improved|reduced|increased|achieved|saved|optimized|delivered|award|won|result|outcome)\b", re.I)
 P4_STRONG_OUTCOME_RE = re.compile(r"\b(?:award|won|achieved)\b", re.I)
-P5_EVIDENCE_RE = re.compile(r"\b(?:led|lead|managed|mentored|coordinated|supervised|collaborated|team|stakeholder|volunteer|organized|communicated|trained|facilitated|owned)\b", re.I)
+P5_EVIDENCE_RE = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in LEADERSHIP_WORDS) + r")\b", re.I)
 HEADING_SPLIT_RE = re.compile(r"\s*(?:[&/|]|\band\b)\s*", re.I)
 HEADING_CLEAN_RE = re.compile(r"[:\-–(].*$")
+
+_CAR_CONTEXT_RE = re.compile(
+    r"\b(?:for|across|during|within|under|when|while|legacy|high-traffic|production|enterprise|client|customers?|users?|pipeline|system|database|workflow|microservice|api)\b",
+    re.I,
+)
+_CAR_PASSIVE_RE = re.compile(r"\b(?:responsible for|duties included|assisted with|helped with|worked on)\b", re.I)
+_CAR_RESULT_RE = re.compile(
+    r"\b(?:resulting in|leading to|cutting|reducing|improving|increasing|saving|achieving|delivered|launched|deployed to production|award|won)\b",
+    re.I,
+)
+_CAR_ACTION_RES = [
+    re.compile(r"\b" + re.escape(w) + r"\b", re.I)
+    for w in (*ACTION_WORDS, "designed", "redesigned", "architected", "engineered", "deployed", "migrated", "refactored", "spearheaded")
+]
+
+_MONTH_MAP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6,
+    "jul": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+_DATE_RANGE_RE = re.compile(
+    r"(?:(?P<sm>jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[\s,.-]+)?(?P<sy>(?:19|20)\d{2})"
+    r"\s*(?:-|–|—|to)\s*"
+    r"(?:(?P<present>present|current|now|ongoing|till\s*date)|"
+    r"(?:(?P<em>jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[\s,.-]+)?(?P<ey>(?:19|20)\d{2}))",
+    re.I,
+)
+_SINGLE_YEAR_RE = re.compile(r"(?:(?P<sm>jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[\s,.-]+)?(?P<sy>(?:19|20)\d{2})\b", re.I)
 
 def _has_word_match(text, patterns):
     return any(re.search(p, text, re.I) for p in patterns)
@@ -177,6 +207,157 @@ def _sentence_parameter_ids(sentence, skills_found):
 def _rating_from_evidence(level):
     return max(1, min(5, int(level)))
 
+
+def score_car_bullets(text: str) -> dict:
+    """Evaluate bullets/statements using Context-Action-Result (CAR/STAR) completeness."""
+    candidates = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if re.match(r"^(?:[-•*▪]|\d+[.)])\s+\S", line):
+            cleaned = re.sub(r"^(?:[-•*▪]|\d+[.)])\s+", "", line).strip()
+            if len(cleaned) >= 18:
+                candidates.append(cleaned)
+    if not candidates:
+        candidates = [s for s in _sentences(text) if len(s) >= 22]
+
+    full_car = []
+    action_result = []
+    action_only = []
+    duty_only = []
+    for stmt in candidates[:40]:
+        has_action = any(p.search(stmt) for p in _CAR_ACTION_RES)
+        has_passive = bool(_CAR_PASSIVE_RE.search(stmt))
+        has_context = bool(_CAR_CONTEXT_RE.search(stmt)) or len(stmt.split()) >= 11
+        has_result = bool(NUMBER_RE.search(stmt) or _CAR_RESULT_RE.search(stmt))
+        if has_action and has_context and has_result:
+            full_car.append(stmt)
+        elif has_action and has_result:
+            action_result.append(stmt)
+        elif has_action and not has_passive:
+            action_only.append(stmt)
+        else:
+            duty_only.append(stmt)
+
+    total = len(full_car) + len(action_result) + len(action_only) + len(duty_only)
+    strong_count = len(full_car) + len(action_result)
+    ratio = round(strong_count / total, 2) if total else 0.0
+    return {
+        "total_statements_analyzed": total,
+        "full_car_count": len(full_car),
+        "action_result_count": len(action_result),
+        "action_only_count": len(action_only),
+        "duty_only_count": len(duty_only),
+        "car_quality_ratio": ratio,
+        "strong_examples": (full_car + action_result)[:4],
+        "weak_examples": duty_only[:3],
+    }
+
+
+def _merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if not intervals:
+        return []
+    ordered = sorted(intervals)
+    merged = [ordered[0]]
+    for start, end in ordered[1:]:
+        prev_start, prev_end = merged[-1]
+        if start <= prev_end + 1:
+            merged[-1] = (prev_start, max(prev_end, end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def parse_timeline_and_recency(text: str, skills_found: list[str], reference_year: int | None = None) -> dict:
+    """Parse dated blocks, merge overlapping durations, and score skill recency."""
+    now = datetime.now(timezone.utc)
+    ref_year = reference_year or now.year
+    ref_month = now.month if reference_year is None else 12
+    ref_ym = ref_year * 12 + ref_month
+
+    lines = (text or "").splitlines()
+    intervals: list[tuple[int, int]] = []
+    blocks: list[dict] = []
+    current_block: dict | None = None
+    in_education = False
+    section_headings = {v for variants in HEADINGS.values() for v in variants}
+
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        cleaned_heading = HEADING_CLEAN_RE.sub("", line).strip().lower()
+        if len(line) <= 65 and cleaned_heading in section_headings:
+            in_education = cleaned_heading in HEADINGS["education"]
+            if in_education or cleaned_heading in HEADINGS["skills"]:
+                current_block = None
+            continue
+
+        m = _DATE_RANGE_RE.search(line)
+        if m:
+            sy = int(m.group("sy"))
+            sm = _MONTH_MAP.get((m.group("sm") or "").lower(), 1)
+            if m.group("present"):
+                ey, em = ref_year, ref_month
+            else:
+                ey = int(m.group("ey"))
+                em = _MONTH_MAP.get((m.group("em") or "").lower(), 12)
+            start_ym = sy * 12 + sm
+            end_ym = min(ref_ym, max(start_ym, ey * 12 + em))
+            if not in_education:
+                intervals.append((start_ym, end_ym))
+            current_block = {"header": line[:100], "start_year": sy, "end_year": min(ref_year, ey), "lines": [line]}
+            blocks.append(current_block)
+        else:
+            sy_match = _SINGLE_YEAR_RE.search(line) if len(line) <= 90 else None
+            if sy_match and not in_education and current_block is None:
+                yr = min(ref_year, int(sy_match.group("sy")))
+                current_block = {"header": line[:100], "start_year": yr, "end_year": yr, "lines": [line]}
+                blocks.append(current_block)
+            elif current_block is not None:
+                current_block["lines"].append(line)
+
+    merged = _merge_intervals(intervals)
+    net_months = sum((end - start + 1) for start, end in merged)
+    most_recent_year = max((b["end_year"] for b in blocks), default=None)
+
+    skill_recency = []
+    recent_skills, mid_skills, older_skills, undated_skills = [], [], [], []
+    for skill in skills_found:
+        variants = _term_variants(skill)
+        last_yr = None
+        for b in blocks:
+            blob = " ".join(b["lines"]).lower()
+            if any(re.search(r"(?<!\w)" + re.escape(v) + r"(?!\w)", blob) for v in variants):
+                if last_yr is None or b["end_year"] > last_yr:
+                    last_yr = b["end_year"]
+        if last_yr is None:
+            tier = "undated"
+            undated_skills.append(skill)
+        else:
+            age = max(0, ref_year - last_yr)
+            if age <= 2:
+                tier = "recent"
+                recent_skills.append(skill)
+            elif age <= 5:
+                tier = "mid"
+                mid_skills.append(skill)
+            else:
+                tier = "older"
+                older_skills.append(skill)
+        skill_recency.append({"skill": skill, "last_used_year": last_yr, "recency": tier})
+
+    return {
+        "dated_blocks_count": len(blocks),
+        "net_dated_months": net_months,
+        "net_dated_years": round(net_months / 12.0, 1),
+        "most_recent_year": most_recent_year,
+        "recent_skills": recent_skills,
+        "mid_skills": mid_skills,
+        "older_skills": older_skills,
+        "undated_skills": undated_skills,
+        "skill_recency": skill_recency,
+    }
+
 def compute_content_fingerprint(text: str) -> str:
     normalized = re.sub(r"\s+", " ", text.lower()).strip()
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
@@ -227,18 +408,33 @@ def extract_features(text, group, domain="general"):
         if mapped:
             digest = hashlib.sha1(sentence.encode("utf-8")).hexdigest()[:12]
             claim_rows.append({"claim_id": "CLM-" + digest, "text": sentence, "source_section": _infer_section(sentence), "parameter_ids": list(dict.fromkeys(mapped)), "overlap_warning": len(set(mapped)) > 1, "review_status": "unreviewed"})
+    edu_tax = education_taxonomy(text)
+    car_quality = score_car_bullets(text)
+    timeline = parse_timeline_and_recency(text, skills_found)
+    skill_tax = infer_skill_hierarchy(text, skills_found)
     # A minimum rating of 1 means weak/limited detected evidence, not confirmed ability.
     # For freshers, P1 is based primarily on project/applied-work quality, not employment history.
     if group == "fresher":
         p1_signal = sum(project_quality_signals.values())
     else:
-        p1_signal = sum([sections["experience"], sections["projects"], project_mentions >= 2, len(dates) >= 2, len(action_sentences) >= 2])
+        p1_signal = sum([
+            sections["experience"],
+            sections["projects"],
+            project_mentions >= 2,
+            len(dates) >= 2 or timeline["net_dated_months"] >= 6,
+            len(action_sentences) >= 2 or car_quality["full_car_count"] >= 1,
+        ])
     p2_signal = sum([sections["skills"], len(skills_found) >= 3, len(skills_found) >= 6, bool(action_sentences), sections["projects"]])
-    edu_tax = education_taxonomy(text)
     # Education score is evidence/context, not a universal prestige score. A recognized degree family
     # and a known institution match add limited signals; unknown institutions are not penalized.
     p3_signal = sum([sections["education"], bool(education_hits), bool(re.search(r"\b(?:gpa|cgpa|percentage)\b", lower)), sections["certifications"], len(re.findall(r"\b(?:course|training|certified|certification)\b", lower)) > 1, edu_tax["degree_family"] != "unknown"])
-    p4_signal = sum([sections["achievements"], len(quantified_sentences) >= 1, len(quantified_sentences) >= 2, len(action_hits) >= 2, bool(re.search(r"\b(award|won|increased|reduced|improved|saved|achieved|delivered)\b", lower))])
+    p4_signal = sum([
+        sections["achievements"],
+        len(quantified_sentences) >= 1,
+        len(quantified_sentences) >= 2 or car_quality["full_car_count"] >= 1,
+        len(action_hits) >= 2,
+        bool(re.search(r"\b(award|won|increased|reduced|improved|saved|achieved|delivered)\b", lower)),
+    ])
     p5_signal = sum([
         sections["leadership"],
         _has_word_match(lower, [r"\bteam\b", r"\bcollaborat\w*\b", r"\bstakeholder\b"]),
@@ -275,6 +471,9 @@ def extract_features(text, group, domain="general"):
         "heading_count": heading_count,
         "project_quality_signals": project_quality_signals,
         "project_implementation_terms_detected": project_implementation_terms,
+        "car_bullet_quality": car_quality,
+        "timeline_summary": timeline,
+        "skill_taxonomy": skill_tax,
         "education_taxonomy": edu_tax,
         "evidence_ledger": claim_rows[:100],
         "domain_profile": {"id": domain, "label": profile["label"], "matched_terms": domain_terms_found, "profile_version": DOMAIN_CONFIG["version"], "terms_are_context_only": True},
@@ -431,7 +630,7 @@ def _jd_tokens(text: str) -> set[str]:
     return tokens
 
 def required_criteria_check(cv_text: str, required_terms: str | None):
-    """Evaluate mandatory comma/newline-separated terms using alias-aware word boundaries."""
+    """Evaluate mandatory comma/newline-separated terms using alias-aware word boundaries + taxonomy hints."""
     if not required_terms or not required_terms.strip():
         return None
     raw_items = [item.strip() for item in re.split(r"[,;\n]+", required_terms) if item.strip()]
@@ -439,21 +638,32 @@ def required_criteria_check(cv_text: str, required_terms: str | None):
     if not items:
         return None
     lower = cv_text.lower()
+    skill_tax = infer_skill_hierarchy(cv_text)
+    parent_by_label = {}
+    for node in skill_tax.get("parent_categories") or []:
+        parent_by_label[node["parent_category"].lower()] = node["provenance"]
+        parent_by_label[node["capability"].lower()] = node["provenance"]
+
     matched = []
+    taxonomy_matched = []
     missing = []
     for item in items:
         variants = _term_variants(item)
         if any(re.search(r"(?<!\w)" + re.escape(v) + r"(?!\w)", lower) for v in variants):
             matched.append(item)
+        elif item.lower() in parent_by_label:
+            taxonomy_matched.append({"term": item, "via": parent_by_label[item.lower()]})
         else:
             missing.append(item)
     return {
         "required_count": len(items),
         "matched_required": matched,
+        "taxonomy_related_matches": taxonomy_matched,
         "missing_required": missing,
-        "all_required_matched": len(missing) == 0,
+        "all_required_matched": len(missing) == 0 and len(taxonomy_matched) == 0,
+        "all_required_or_taxonomy_matched": len(missing) == 0,
         "included_in_ahp_score": False,
-        "note": "Mandatory checklist uses alias-normalized keyword matching; verify context manually.",
+        "note": "Mandatory checklist uses alias-normalized keyword matching; taxonomy-inferred capabilities are shown separately.",
     }
 
 def job_description_overlap(cv_text: str, job_description: str | None):
@@ -467,6 +677,7 @@ def job_description_overlap(cv_text: str, job_description: str | None):
             "matched_count": 0,
             "jd_unique_term_count": 0,
             "matched_terms": [],
+            "taxonomy_related_matches": [],
             "unmatched_terms_sample": [],
             "included_in_ahp_score": False,
             "note": "No meaningful non-stopword terms were extracted from the job description.",
@@ -474,12 +685,20 @@ def job_description_overlap(cv_text: str, job_description: str | None):
     cv_terms = _jd_tokens(cv_text)
     matched = [t for t in jd_terms if t in cv_terms]
     missing = [t for t in jd_terms if t not in cv_terms]
+    skill_tax = infer_skill_hierarchy(cv_text)
+    jd_low = job_description.lower()
+    tax_related = []
+    for node in skill_tax.get("parent_categories") or []:
+        for lbl in (node["parent_category"], node["capability"]):
+            if lbl.lower() in jd_low and node["provenance"] not in tax_related:
+                tax_related.append(node["provenance"])
     return {
         "overlap_percent": round(100 * len(matched) / len(jd_terms), 2),
         "matched_count": len(matched),
         "jd_unique_term_count": len(jd_terms),
         "matched_terms": matched[:30],
+        "taxonomy_related_matches": tax_related[:10],
         "unmatched_terms_sample": missing[:20],
         "included_in_ahp_score": False,
-        "note": "Crude token-overlap estimate reported separately from the general AHP score; does not capture synonyms, seniority, or context.",
+        "note": "Crude token-overlap estimate reported separately from the general AHP score; taxonomy-related capabilities are listed separately.",
     }
