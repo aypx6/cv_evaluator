@@ -1,5 +1,7 @@
 # CV Evaluation Framework
 
+[![CI](https://github.com/aypx6/cv_evaluator/actions/workflows/ci.yml/badge.svg)](https://github.com/aypx6/cv_evaluator/actions/workflows/ci.yml)
+
 A locally runnable and container-ready FastAPI + vanilla JavaScript HR decision-support platform that extracts transparent, rule-based evidence from CV documents (PDF, DOCX, TXT, TEXT) and computes an **Analytic Hierarchy Process (AHP)** weighted CV-evidence score (`20–100`) alongside **TOPSIS** ideal-fit scoring, per-criterion **hurdle cutoffs**, **STAR/CAR** bullet analysis, **timeline & skill-recency** parsing, **hierarchical skill taxonomy** inference, **SSRF-safe GitHub project-link verification**, and an **advisory subword neural semantic** engine—backed by SQLite persistence, blind screening, multi-reviewer calibration, and audit logging.
 
 > [!IMPORTANT]
